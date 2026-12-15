@@ -29,8 +29,7 @@ const MAX_SPEED = 620;       // 최고 속도
 const SPEED_PER_POINT = 1.4; // 1점마다 아주 조금씩 더해지는 속도
 const WEATHER_EVERY = 50;    // 날씨가 바뀌는 점수 간격
 const BIRD_W = 60, BIRD_H = 34;  // 새의 충돌 판정 크기
-const BGM_VOLUME = 0.3;       // 배경음악 크기 (0 ~ 1)
-const BGM_FADE = 3;           // 처음 시작할 때 서서히 커지는 시간(초)
+const BGM_VOLUME = 0.2;       // 배경음악 크기 (0 ~ 1)
 const FADE_TIME = 3;          // 날씨가 바뀌는 데 걸리는 시간(초)
 const BEACON_HEIGHT = 300;     // 이보다 높은 건물에 빨간 불빛
 const SANTA_GAP = 10;        // 산타는 최소 이 시간(초)이 지나야 다시 나옴
@@ -239,7 +238,7 @@ const bgmFile = fetch('bgm.wav')
   .then(r => r.ok ? r.arrayBuffer() : null)
   .catch(() => null);
 let audioCtx = null, gainNode = null, bgmBuffer = null, bgmSource = null;
-let bgmLoopEnd = 0, bgmWanted = false, bgmFaded = false;
+let bgmLoopEnd = 0, bgmWanted = false;
 
 // 파일 끝의 무음을 건너뛰고 반복하도록 마지막 소리 위치 찾기 (파일은 바꾸지 않음)
 function lastSound(buffer) {
@@ -260,15 +259,7 @@ function playMusic() {
   bgmSource.loop = true;
   bgmSource.loopEnd = bgmLoopEnd;
   bgmSource.connect(gainNode);
-  const now = audioCtx.currentTime;
-  gainNode.gain.cancelScheduledValues(now);
-  if (bgmFaded) {
-    gainNode.gain.setValueAtTime(BGM_VOLUME, now);
-  } else {   // 처음 한 번만 페이드인
-    gainNode.gain.setValueAtTime(0, now);
-    gainNode.gain.linearRampToValueAtTime(BGM_VOLUME, now + BGM_FADE);
-    bgmFaded = true;
-  }
+  gainNode.gain.value = BGM_VOLUME;
   bgmSource.start();
 }
 
