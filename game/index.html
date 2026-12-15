@@ -439,14 +439,21 @@ function drawBeacon(b) {
   const blink = Math.pow((Math.sin(clock * 4 + b.blink) + 1) / 2, 3);   // 천천히 반짝
   ctx.save();
   ctx.globalAlpha = a;
-  ctx.fillStyle = '#161616';
-  ctx.fillRect(x - 1.5, y - 9, 3, 9);                  // 작은 기둥
-  ctx.globalAlpha = a * (0.3 + 0.7 * blink);
-  ctx.shadowColor = '#ff2d2d';
-  ctx.shadowBlur = 6 + 22 * blink;
-  ctx.fillStyle = '#ff4a42';
-  ellipse(x, y - 11, 4, 4);
-  ellipse(x, y - 11, 4, 4);
+  // 받침 기둥과 각진 전등: 건물처럼 삐뚤한 선
+  sketch(x, y, [[-2, 0], [-1.5, -6], [2, -6], [1.8, 0]], '#515151');
+  const lamp = [[-5.5, -5.5], [-4, -14.5], [4.5, -13.5], [5.5, -6]];
+  sketch(x, y, lamp, '#6e2a2a');                   // 꺼진 색
+  ctx.globalAlpha = a * blink;
+  sketch(x, y, lamp, '#ff4a42');                   // 켜진 색
+  // 반짝일 때 짧은 선
+  ctx.strokeStyle = '#ff4a42';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const [x1, y1, x2, y2] of [[-9, -12, -15, -15], [-1, -19, 0, -26], [8, -12, 15, -16]]) {
+    ctx.moveTo(x + x1, y + y1); ctx.lineTo(x + x2, y + y2);
+  }
+  ctx.stroke();
   ctx.restore();
 }
 
