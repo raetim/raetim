@@ -1031,8 +1031,14 @@ function drawBeacon(b) {
   ctx.fillStyle = '#161616';
   ctx.fillRect(x - 1.5, y - 9, 3, 9);                  // 작은 기둥
   ctx.globalAlpha = a * (0.3 + 0.7 * blink);
-  ctx.shadowColor = '#ff2d2d';
-  ctx.shadowBlur = 6 + 22 * blink;
+  // 번지는 빛은 shadowBlur 대신 그라데이션으로 (아이패드 사파리에서 화면이 깨지는 문제 방지)
+  const r = 12 + 26 * blink, gy = y - 10.5;
+  const glow = ctx.createRadialGradient(x, gy, 0, x, gy, r);
+  glow.addColorStop(0, 'rgba(255,45,45,0.85)');
+  glow.addColorStop(0.4, 'rgba(255,45,45,0.3)');
+  glow.addColorStop(1, 'rgba(255,45,45,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - r, gy - r, r * 2, r * 2);
   ctx.fillStyle = '#ff4a42';
   // 손으로 오린 듯 살짝 삐뚤한 모양
   ctx.beginPath();
