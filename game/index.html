@@ -34,9 +34,8 @@ const BIRD_W = 60, BIRD_H = 34;  // 새의 충돌 판정 크기
 const BGM_VOLUME = 0.6;
 const FADE_TIME = 3;          // 날씨가 바뀌는 데 걸리는 시간(초)
 const BEACON_HEIGHT = 300;     // 이보다 높은 건물에 빨간 불빛
-const SANTA_RARE = 10;       // 산타가 뜸한 정도(평균 초, 클수록 드묾)
-const SANTA_NIGHT_RARE = 5;  // 눈 오는 밤은 조금 더 자주
-const PLANE_EVERY = [6, 11];  // 비행기가 나오는 간격(초)
+const SANTA_GAP = 10;        // 산타는 최소 이 시간(초)이 지나야 다시 나옴
+const SANTA_NIGHT_GAP = 7;   // 눈 오는 밤의 최소 시간
 const REPLAY_Y = 88;          // replay! 글자 위치 (게임 오버 글자 기준)
 
 const RARE = ['snow', 'snowNight', 'fog', 'thunder'];   // 나머지는 커먼 날씨
@@ -98,8 +97,8 @@ function reset() {
   oldWeather = 'clear';
   mix = 1;
   flyer = null;
-  planeIn = rand(PLANE_EVERY[0], PLANE_EVERY[1]);
-  santaIn = santaWait();
+  planeIn = rand(4, 9);
+  santaIn = rand(2, 9);
   bird = { x: Math.max(60, W * 0.18), y: H / 2 - 110, vy: 0 };
   buildings = [];
   clouds = [];
@@ -200,7 +199,6 @@ function changeWeather() {
   weather = others[Math.floor(rand(0, others.length))];
   bolt = null;
   boltIn = 2;
-  santaIn = santaWait();
   mix = 0;   // 지나가던 비행기와 산타는 끝까지 지나감
 }
 
@@ -220,10 +218,15 @@ function amount(name) {
   return (weather === name ? mix : 0) + (oldWeather === name ? 1 - mix : 0);
 }
 
-// 다음 산타까지 기다리는 시간: 연달아 나올 수도, 한참 안 나올 수도 있게
+// 다음 산타까지: 최소 시간은 꼭 지키고, 그 뒤로는 언제 올지 모르게
 function santaWait() {
-  const mean = weather === 'snowNight' ? SANTA_NIGHT_RARE : SANTA_RARE;
-  return 1 - Math.log(1 - Math.random()) * mean;
+  const night = weather === 'snowNight';
+  return (night ? SANTA_NIGHT_GAP : SANTA_GAP) - Math.log(1 - Math.random()) * (night ? 4 : 6);
+}
+
+// 다음 비행기까지: 가끔은 연달아, 대부분은 불규칙한 간격으로
+function planeWait() {
+  return Math.random() < 0.25 ? rand(0.1, 0.8) : rand(3, 12);
 }
 
 function startMusic() {
@@ -314,7 +317,7 @@ function updateFlyer(dt) {
     planeIn -= dt;
     if (planeIn <= 0) {
       flyer = { type: 'plane', x: W + 60, y: 34, speed: (W + 160) / 0.4 };   // 화면을 0.4초 만에 지나감
-      planeIn = rand(PLANE_EVERY[0], PLANE_EVERY[1]);
+      planeIn = planeWait();
     }
   } else if (weather === 'snow' || weather === 'snowNight') {
     santaIn -= dt;
