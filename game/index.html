@@ -1215,7 +1215,7 @@ function draw() {
   buildings.forEach(drawBuilding);
   drawFog();
   drawBolt();
-  drawBird();
+  if (state !== 'ready') drawBird();   // 시작 화면에는 새 없이, 시작하면 나타남
   drawWeather();
 
   ctx.font = '400 32px ' + STONE;
