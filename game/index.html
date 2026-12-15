@@ -700,9 +700,10 @@ let entryOn = false, entrySent = false;   // 이번 게임 오버에 이름 칸�
 // 게임 오버 화면의 배치 (GAME OVER 글자 기준): 이름 칸, 랭킹 판, replay
 function overLayout() {
   const top = entryOn ? 122 : 72;
-  const rows = Math.max(3, Math.min(10, Math.floor((H / 2 - top - 94) / 24)));
-  const box = rows * 24 + 20;
-  return { top: top, rows: rows, box: box, replay: top + box + 32 };
+  const rows = Math.max(3, Math.min(10, Math.floor((H - 154 - top) / 24)));
+  const box = rows * 24 + 20, replay = top + box + 32;
+  // 글자 전체 덩어리가 화면 세로 가운데에 오도록 (맨 위 GAME OVER 에서 맨 아래 replay 까지)
+  return { top: top, rows: rows, box: box, replay: replay, base: H / 2 - (replay - 18) / 2 };
 }
 const replayY = () => state === 'over' ? overLayout().replay : REPLAY_Y;
 
@@ -724,7 +725,7 @@ function showEntry() {
   entryOn = true;
   entrySent = false;
   entry.style.left = ((W / 2 - 135) * k) + 'px';
-  entry.style.top = ((H / 2 + 72) * k) + 'px';
+  entry.style.top = ((overLayout().base + 72) * k) + 'px';
   entry.style.width = (270 * k) + 'px';
   entry.style.height = (36 * k) + 'px';
   entry.style.gap = (8 * k) + 'px';
@@ -1412,17 +1413,17 @@ function draw() {
   } else if (state === 'over') {
     ctx.fillStyle = 'rgba(20,30,55,0.55)';
     ctx.fillRect(0, 0, W, H);
-    text('GAME OVER', H / 2, 52, '400', '#fff', STONE);
+    const L = overLayout(), B = L.base;
+    text('GAME OVER', B, 52, '400', '#fff', STONE);
     ctx.globalAlpha = 0.75;
-    text('score ' + score, H / 2 + 46, 22, '400', '#fff', STONE);
-    const L = overLayout();
+    text('score ' + score, B + 46, 22, '400', '#fff', STONE);
     if (entryOn && !entrySent) {   // 이름 칸과 입력 버튼: 선만
-      scribble(W / 2 - 135, H / 2 + 72, 190, 36, 8, 1, performance.now() < badUntil ? '#ff9a9a' : '#fff');   // 규칙에 안 맞으면 빨갛게
-      scribble(W / 2 + 63, H / 2 + 72, 72, 36, 8, 2);
+      scribble(W / 2 - 135, B + 72, 190, 36, 8, 1, performance.now() < badUntil ? '#ff9a9a' : '#fff');   // 규칙에 안 맞으면 빨갛게
+      scribble(W / 2 + 63, B + 72, 72, 36, 8, 2);
     }
-    rankBox(W / 2 - 135, H / 2 + L.top, 270, L.rows, 24);
+    rankBox(W / 2 - 135, B + L.top, 270, L.rows, 24);
     ctx.globalAlpha = replayHover || replayHeld ? 1 : 0.5;
-    text('replay!', H / 2 + L.replay, 18, '400', '#fff', STONE);
+    text('replay!', B + L.replay, 18, '400', '#fff', STONE);
     ctx.globalAlpha = 1;
   }
   drawToast();
@@ -1441,7 +1442,7 @@ function loop(now) {
 function onReplay(e) {
   const r = canvas.getBoundingClientRect();
   const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
-  return Math.abs(x - W / 2) < 70 && Math.abs(y - (H / 2 + replayY() - 6)) < 20;
+  return Math.abs(x - W / 2) < 70 && Math.abs(y - (overLayout().base + replayY() - 6)) < 20;
 }
 
 canvas.addEventListener('pointerdown', e => {
