@@ -719,23 +719,20 @@ function drawMenu() {
     const x = m.x + (i % m.cols) * m.w, y = m.y + Math.floor(i / m.cols) * m.h;
     const got = !!save.got[id], on = got && save.skin === id;
     panel(x + 4, y + 4, m.w - 8, m.h - 8, 18, on ? 0.3 : 0.07);   // 착용 중인 칸은 더 밝게
+    // 새 그림: 글 길이와 상관없이 모든 칸에서 같은 크기, 같은 위치
+    const area = m.h - 60;                                  // 아래 60은 글자 자리
+    const z = Math.min((m.w - 10) / 224, area / 110);
+    ctx.drawImage(thumb(id, !got), x + m.w / 2 - 94 * z, y + 6 + (area - 110 * z) / 2 - 14 * z, 210 * z, 134 * z);
+    // 이름은 가운데 칸에, 조건은 항상 맨 아래 한 줄에
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff';
     ctx.font = '400 14px ' + STONE;
     const names = wrap(name, m.w - 16);
-    ctx.font = '500 11px ' + FONT;
-    const descs = wrap(desc, m.w - 16);
-    const textH = names.length * 16 + descs.length * 14 + 4;
-    const room = m.h - textH - 18;
-    const pw = Math.min(m.w - 10, room * 210 / 134), ph = pw * 134 / 210;
-    ctx.drawImage(thumb(id, !got), x + (m.w - pw) / 2, y + 8 + (room - ph) / 2, pw, ph);
-    let ty = y + m.h - textH - 2;
-    ctx.font = '400 14px ' + STONE;
+    let ty = y + m.h - 34 - (names.length - 1) * 8;
     for (const line of names) { ctx.fillText(line, x + m.w / 2, ty); ty += 16; }
     ctx.globalAlpha = 0.7;
     ctx.font = '500 11px ' + FONT;
-    ty += 1;
-    for (const line of descs) { ctx.fillText(line, x + m.w / 2, ty); ty += 14; }
+    ctx.fillText(desc, x + m.w / 2, y + m.h - 12, m.w - 16);
     ctx.globalAlpha = 1;
   });
   text('back', H - 26, 20, '400', '#fff', STONE);
