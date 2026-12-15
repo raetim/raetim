@@ -23,7 +23,7 @@
 <canvas id="game" aria-label="날아라 새야 게임"></canvas>
 <div id="entry">
   <div class="row"><input id="entryName" maxlength="8" placeholder="이름" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="entryGo">등록</button></div>
-  <div class="hint" id="entryHint">한글, 영문, 숫자 8자까지</div>
+  <div class="hint" id="entryHint">한글, 영문, 숫자 2~8자</div>
   <button class="skip" id="entrySkip">등록 안 할래요</button>
 </div>
 <!-- 배경음악: 이 폴더(game)의 bgm.wav (없으면 bgm.mp3) 를 재생해요 -->
@@ -715,14 +715,14 @@ function hideEntry() { entry.style.display = 'none'; }
 function showEntry() {
   if (!rankToken || score <= 0) return;
   try { entryName.value = localStorage.getItem('saeya-name') || ''; } catch (e) { entryName.value = ''; }
-  entryHint.textContent = '한글, 영문, 숫자 8자까지';
+  entryHint.textContent = '한글, 영문, 숫자 2~8자';
   entry.style.top = ((H / 2 + REPLAY_Y + 36) * k) + 'px';
   entry.style.display = 'block';
 }
 
 function submitEntry() {
   const name = entryName.value.trim();
-  if (!/^[가-힣A-Za-z0-9]{1,8}$/.test(name)) { entryHint.textContent = '한글, 영문, 숫자만 1~8자로 적어주세요'; return; }
+  if (!/^[가-힣A-Za-z0-9]{2,8}$/.test(name)) { entryHint.textContent = '한글, 영문, 숫자만 2~8자로 적어주세요'; return; }
   if (!rankToken) { hideEntry(); return; }
   try { localStorage.setItem('saeya-name', name); } catch (e) {}
   const body = JSON.stringify({ name: name, score: score, token: rankToken });
