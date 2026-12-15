@@ -325,8 +325,7 @@ function updateBolt(dt) {
       const jag = p => place(p[0] + (p[0] ? rand(-6, 6) : 0), p[1] + (p[0] ? rand(-4, 4) : 0));
       const shape = [[0, 0], [52, -18], [48, -7], [94, -23], [90, -12], [132, -22],
                      [82, 7], [88, -4], [42, 13], [47, 3]].map(jag);
-      const core = [[0, 0], [45, -5], [88, -12], [124, -20]].map(p => place(p[0], p[1]));   // 충돌 판정선
-      bolt = { x: x, y: y, vx: vx, vy: vy, shape: shape, core: core, age: -FLASH_TIME };
+      bolt = { x: x, y: y, vx: vx, vy: vy, shape: shape, age: -FLASH_TIME };
       boltIn = rand(1.8, 3.8);
     }
     return;
@@ -335,19 +334,14 @@ function updateBolt(dt) {
   if (bolt.age < 0) return;   // 반짝이는 동안은 아직 번개가 나오기 전
   bolt.x += bolt.vx * dt;
   bolt.y += bolt.vy * dt;
-  // 번개 가운데 선을 잘게 나눠 새와 닿았는지 확인
-  for (let n = 1; n < bolt.core.length; n++) {
-    const a = bolt.core[n - 1], b = bolt.core[n];
-    for (let t = 0; t <= 1; t += 0.1) {
-      const x = bolt.x + a[0] + (b[0] - a[0]) * t, y = bolt.y + a[1] + (b[1] - a[1]) * t;
-      if (hit(x - 6, y - 6, 12, 12)) { end(); return; }
-    }
-  }
+  if (touches(bolt.x, bolt.y, bolt.shape)) { end(); return; }
   if (bolt.x < -340 || bolt.y > H + 340) bolt = null;
 }
 
-// 구름과의 충돌: 새의 머리와 몸통 위의 점이 구름 그림 안에 들어왔을 때만
-const BIRD_POINTS = [[14, 17], [24, 7], [36, 3], [48, -2], [56, -4], [64, 4], [58, 14], [48, 24], [34, 28], [22, 24], [40, 14]];
+// 충돌 판정: 그림 모양이 실제로 닿았을 때만 (꼬리와 날개 끝은 제외)
+const BIRD_SHAPE = [[16, 12], [28, 8], [40, 4], [45, -3], [52, -5], [60, -1], [66, 5], [60, 10],
+                    [54, 18], [44, 27], [32, 30], [20, 24]];
+const BIRD_INSIDE = [[30, 17], [42, 14], [52, 6]];
 function inside(x, y, points) {
   let yes = false;
   for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
@@ -356,19 +350,37 @@ function inside(x, y, points) {
   }
   return yes;
 }
+// (ox, oy) 위치에 그려진 모양과 새가 겹치는지. 새가 기울어진 만큼 판정도 함께 기울임
+function touches(ox, oy, points) {
+  const tilt = Math.max(-0.2, Math.min(0.3, bird.vy / 1800));
+  const cos = Math.cos(tilt), sin = Math.sin(tilt);
+  const cx = bird.x + BIRD_W / 2, cy = bird.y + BIRD_H / 2;
+  const turn = p => {
+    const x = p[0] - BIRD_W / 2, y = p[1] - BIRD_H / 2;
+    return [cx + x * cos - y * sin, cy + x * sin + y * cos];
+  };
+  const body = BIRD_SHAPE.map(turn);
+  const shape = points.map(p => [ox + p[0], oy + p[1]]);
+  if (body.concat(BIRD_INSIDE.map(turn)).some(p => inside(p[0], p[1], shape))) return true;
+  return shape.some((a, i) => {
+    const b = shape[(i + 1) % shape.length];
+    const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4) || 1;
+    for (let n = 0; n < steps; n++) {
+      if (inside(a[0] + (b[0] - a[0]) * n / steps, a[1] + (b[1] - a[1]) * n / steps, body)) return true;
+    }
+    return false;
+  });
+}
 function hitCloud(c) {
-  return BIRD_POINTS.some(p => inside(bird.x + p[0] - c.x, bird.y + p[1] - c.y, c.points));
+  return touches(c.x, c.y, c.points);
 }
 
 // 새와 건물이 닿았는지: 지붕 모양을 따라 판정
 function hitBuilding(b) {
-  return b.parts.some(p =>
-    bird.x + BIRD_W > b.x + p.x0 && bird.x < b.x + p.x1 && bird.y + BIRD_H > H - p.h);
+  if (b.x > bird.x + BIRD_W + 20 || b.x + b.w < bird.x - 10) return false;
+  return b.parts.some(p => touches(b.x, H - p.h, [[p.x0, 0], [p.x1, 0], [p.x1, p.h], [p.x0, p.h]]));
 }
 
-function hit(x, y, w, h) {
-  return bird.x < x + w && bird.x + BIRD_W > x && bird.y < y + h && bird.y + BIRD_H > y;
-}
 
 // 비행기: 화면 맨 위를 지나가는 장애물 (위에서만 나는 것을 막기)
 // 산타: 눈 오는 날의 장식 (부딪히지 않음)
@@ -442,7 +454,7 @@ function update(dt) {
   fillBuildings();
   updateFlyer(dt);
   updateBolt(dt);
-  if (flyer && flyer.type === 'plane' && hit(flyer.x, 0, 94, 58)) end();
+  if (flyer && flyer.type === 'plane' && touches(flyer.x, flyer.y, PLANE_SHAPE)) end();
 }
 
 function end() {
@@ -530,11 +542,13 @@ function drawBeacon(b) {
   ctx.restore();
 }
 
+const PLANE_SHAPE = [[1, 2], [6, -6], [18, -11], [42, -10], [71, -9], [87, -27], [97, -26], [94, -12],
+                [96, -3], [87.6, 1.2], [101, 6], [100, 10], [92, 9], [80.8, 4.3], [62.5, 8],
+                [75, 24], [72, 28], [63, 27], [45, 9.7], [32, 11], [10, 9]];
+
 // 비행기: 바깥 외곽선만 있는 각진 손그림 (창문은 선 있음)
 function drawPlane(x, y) {
-  sketch(x, y, [[1, 2], [6, -6], [18, -11], [42, -10], [71, -9], [87, -27], [97, -26], [94, -12],
-                [96, -3], [87.6, 1.2], [101, 6], [100, 10], [92, 9], [80.8, 4.3], [62.5, 8],
-                [75, 24], [72, 28], [63, 27], [45, 9.7], [32, 11], [10, 9]], '#eae5e2');
+  sketch(x, y, PLANE_SHAPE, '#eae5e2');
   const glass = amount('night') > 0.5 ? '#fef27f' : '#515151';
   for (const [wx, dy] of [[23, 0], [32, .5], [41, -.3], [50, .4], [59, -.2]]) {
     sketch(x, y, [[wx, -6 + dy], [wx + 5, -5.6 + dy], [wx + 4.6, 0 + dy], [wx - .4, -.6 + dy]], glass);
