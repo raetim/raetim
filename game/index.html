@@ -27,8 +27,8 @@ if (document.fonts) document.fonts.load('52px JejuStoneWall', '날아라 새야 
 const GRAVITY = 1500;        // 떨어지는 힘
 const FLAP = 440;            // 날갯짓 힘
 const START_SPEED = 240;     // 처음 속도
-const MAX_SPEED = 640;       // 최고 속도
-const SPEED_STEP = 80;       // 날씨가 바뀔 때마다 더해지는 속도
+const MAX_SPEED = 620;       // 최고 속도
+const SPEED_PER_POINT = 1.4; // 1점마다 아주 조금씩 더해지는 속도
 const WEATHER_EVERY = 50;    // 날씨가 바뀌는 점수 간격
 const BIRD_W = 60, BIRD_H = 34;  // 새의 충돌 판정 크기
 const BGM_VOLUME = 0.6;
@@ -335,9 +335,9 @@ function update(dt) {
   if (state === 'ready') { bird.y = H / 2 - 110 + Math.sin(clock * 4) * 8; return; }
   if (state !== 'play') return;
 
-  // 50점마다 목표 속도가 올라가고, 몇 초에 걸쳐 부드럽게 빨라짐
-  const target = Math.min(MAX_SPEED, START_SPEED + Math.floor(score / WEATHER_EVERY) * SPEED_STEP);
-  speed += Math.min(target - speed, 70 * dt);
+  // 눈치채기 어렵게, 점수가 오를수록 조금씩 계속 빨라짐
+  const target = Math.min(MAX_SPEED, START_SPEED + score * SPEED_PER_POINT);
+  speed += Math.min(target - speed, 8 * dt);
   // 좁은 휴대폰 화면은 미리 볼 수 있는 거리가 짧아서 빨라지는 폭을 조금 줄임
   const pace = START_SPEED + (speed - START_SPEED) * Math.max(0.65, Math.min(1, W / 900));
   bird.vy += GRAVITY * dt;
