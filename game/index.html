@@ -20,7 +20,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const FONT = 'Pretendard, sans-serif';
 const STONE = 'JejuStoneWall, Pretendard, sans-serif';   // 돌담체
-if (document.fonts) document.fonts.load('52px JejuStoneWall', '날아라 새야 GAME OVER score replay! press to start! 0123456789').catch(() => {});
+if (document.fonts) document.fonts.load('52px JejuStoneWall', '날아라 새야 GAME OVER score replay! press to start! back 업적 달성 0123456789').catch(() => {});
 
 // 조절용 값
 const GRAVITY = 1500;        // 떨어지는 힘
@@ -57,7 +57,7 @@ const WEATHERS = {
 };
 
 let W, H, k;
-let state = 'ready';         // ready, play, over
+let state = 'ready';         // ready, menu, play, over
 let bolt = null, boltIn = 3;
 let speed = START_SPEED;
 let replayHover = false, replayHeld = false;
@@ -84,7 +84,9 @@ function resize() {
   k = Math.min(ch / 720, cw / 480);
   W = cw / k; H = ch / k;
   ctx.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
+  const menu = state === 'menu';
   reset();
+  if (menu) state = 'menu';
 }
 
 function reset() {
@@ -95,6 +97,7 @@ function reset() {
   replayHover = replayHeld = false;
   canvas.style.cursor = '';
   score = 0;
+  fogScore = songTime = 0;
   // 확인용: 주소 끝에 ?weather=fog 처럼 붙이면 그 날씨로 시작 (평소에는 맑은 날)
   const test = new URLSearchParams(location.search).get('weather');
   weather = WEATHERS[test] ? test : 'clear';
@@ -308,7 +311,384 @@ function stopMusic() {
   }
 }
 
+// 업적: 이름, 설명(조건), 꾸미기 순서
+const ACHIEVEMENTS = [
+  ['first',   '그래, 새야!',             '건물 1개를 넘기'],
+  ['s100',    '엄마 금방 따라 갈게요',     '스코어 100점 달성'],
+  ['s200',    '아빠 금방 돌아 올게요',     '스코어 200점 달성'],
+  ['s300',    '언제까지 놀 거니?',         '스코어 300점 달성'],
+  ['s400',    '부모님, 저 자립하겠습니다',  '스코어 400점 달성'],
+  ['s500',    '라라라라 라라라 라라라',     '스코어 500점 달성'],
+  ['plane',   '새는 탑승할 수 없으세요',    '비행기와 1회 부딪히기'],
+  ['bolt1',   '비 오는 파리의 비행사',      '번개를 1회 피하기'],
+  ['bolt50',  '피뢰침',                  '번개를 50회 피하기'],
+  ['fog',     '저속 비행 필수 구간',       '안개 날씨에서 25점 달성'],
+  ['santa',   '진짜 산타예요?',           '산타클로스와 1회 부딪히기'],
+  ['santa50', '명예 루돌프',              '산타클로스를 50회 목격'],
+  ['weather', '기상 캐스터',              '모든 날씨를 목격'],
+  ['song',    '노래, 큐!',               'BGM 연속 10회 재생 성공'],
+  ['all',     '이제 누가 어린 새지?',       '모든 업적 달성']
+];
+let save = { got: {}, bolts: 0, santas: 0, seen: [], skin: 'first' };
+try { Object.assign(save, JSON.parse(localStorage.getItem('saeya-ach'))); } catch (e) {}
+const toasts = [];           // 화면에 알려줄 새 업적
+let fogScore = 0, songTime = 0, pick = null;
+
+function store() {
+  try { localStorage.setItem('saeya-ach', JSON.stringify(save)); } catch (e) {}
+}
+
+function unlock(id) {
+  if (save.got[id]) return;
+  save.got[id] = true;
+  toasts.push({ name: ACHIEVEMENTS.find(a => a[0] === id)[1], t: 0 });
+  store();
+  if (ACHIEVEMENTS.every(a => a[0] === 'all' || save.got[a[0]])) unlock('all');
+}
+
+// 건물을 넘을 때마다 점수 업적 확인
+function checkScore() {
+  if (score >= 1) unlock('first');
+  for (const n of [100, 200, 300, 400, 500]) if (score >= n) unlock('s' + n);
+  if ((weather === 'fog' || weather === 'fogNight') && ++fogScore >= 25) unlock('fog');
+}
+
+// 플레이 중에 계속 확인하는 업적: 날씨, 노래, 산타, 번개
+function watch(dt) {
+  if (mix > 0.5 && !save.seen.includes(weather)) { save.seen.push(weather); store(); }
+  if (Object.keys(WEATHERS).every(n => save.seen.includes(n))) unlock('weather');
+  if (bgmSource) {
+    songTime += dt;
+    if (songTime >= bgmLoopEnd * 10) unlock('song');
+  }
+  if (flyer && flyer.type === 'santa' && !flyer.seen && flyer.x < W - 60) {
+    flyer.seen = true;
+    save.santas++;
+    store();
+    if (save.santas >= 50) unlock('santa50');
+  }
+  if (bolt && bolt.age > 0 && !bolt.dodged && bolt.x + 140 < bird.x) {
+    bolt.dodged = true;
+    save.bolts++;
+    store();
+    unlock('bolt1');
+    if (save.bolts >= 50) unlock('bolt50');
+  }
+}
+
+// ---- 새 꾸미기 (새 그림 156x94 좌표에 그려요) ----
+let G = ctx;
+function path(p) { G.beginPath(); p.forEach((q, i) => i ? G.lineTo(q[0], q[1]) : G.moveTo(q[0], q[1])); }
+function ink(w, c) { G.strokeStyle = c || '#222'; G.lineWidth = w; G.lineCap = 'round'; G.lineJoin = 'round'; G.stroke(); }
+function P(p, f) { path(p); G.closePath(); G.fillStyle = f; G.fill(); ink(1.9); }
+function L(p, w, c) { path(p); ink(w || 1.9, c); }
+function circle(x, y, r, f) { G.beginPath(); G.arc(x, y, r, 0, 6.2832); G.fillStyle = f; G.fill(); ink(1.9); }
+// 손으로 오린 듯 삐뚤한 동그라미
+function blob(x, y, r, f) {
+  const p = [];
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7 * 6.283 + 0.3, d = r * (i % 2 ? 0.92 : 1.06);
+    p.push([x + Math.cos(a) * d, y + Math.sin(a) * d]);
+  }
+  P(p, f);
+}
+function ring(x, y, n, out, inn, sy, start, f) {
+  const p = [];
+  for (let i = 0; i < n; i++) {
+    const a = i / n * 6.283 + start, r = i % 2 ? inn : out;
+    p.push([x + Math.cos(a) * r, y + Math.sin(a) * r * sy]);
+  }
+  P(p, f);
+}
+const RED = '#c8463f', YELLOW = '#f6d24a', WHITE = '#f6f4f2', BROWN = '#8a5a36';
+
+const SKINS = {
+  s100() {   // 유치원 모자
+    L([[117, 19], [121, 36], [128, 45]]);
+    P([[113, 17], [115, 6], [122, 1], [133, 1], [140, 7], [142, 17]], YELLOW);
+    P([[105, 19], [115, 14], [141, 14], [152, 20], [141, 22], [116, 20]], YELLOW);
+    blob(128, 0, 2.6, YELLOW);
+  },
+  s200() {   // 넥타이
+    P([[123, 45], [132, 46], [129, 52]], WHITE);
+    P([[136, 46], [145, 42], [142, 50]], WHITE);
+    P([[130, 47], [138, 46], [137, 53], [132, 54]], RED);
+    P([[132, 54], [137, 53], [143, 68], [136, 77], [130, 68]], RED);
+  },
+  s300() {   // 비행 고글
+    L([[111, 23], [124, 24]], 4.5, BROWN);
+    P([[124, 20], [135, 19], [141, 23], [139, 32], [130, 34], [124, 30]], '#bfe0f5');
+    P([[141, 23], [147, 23], [148, 29], [141, 30]], '#bfe0f5');
+    L([[127, 24], [133, 22]], 1.8, '#fff');
+  },
+  s400() {   // 카네이션
+    P([[115, 54], [101, 55], [111, 63], [121, 58]], '#5f9e5a');
+    P([[131, 57], [141, 62], [134, 68], [126, 60]], '#5f9e5a');
+    ring(123, 52, 22, 10.5, 8.2, 0.9, 0, '#e0545c');
+    ring(123, 51, 14, 5.6, 3.6, 0.85, 0.2, '#ee7a80');
+  },
+  s500() {   // 고깔모자, 파티 피리, 8비트 선글라스
+    P([[112, 17], [124, -20], [139, 15]], '#7fb0e8');
+    L([[117, 3], [132, -1]], 3.5, YELLOW);
+    L([[114, 11], [136, 7]], 3.5, RED);
+    blob(124, -22, 4, YELLOW);
+    P([[150, 31], [173, 29], [173, 37], [150, 35]], '#f08fb0');
+    L([[157, 31], [160, 35]], 2.5, YELLOW);
+    L([[165, 30], [168, 36]], 2.5, YELLOW);
+    const curl = [];
+    for (let i = 0; i <= 40; i++) {
+      const t = i / 40, a = -1.57 + t * 9.4, r = 8 - 5.5 * t;
+      curl.push([175 + Math.cos(a) * r, 41 + Math.sin(a) * r]);
+    }
+    L(curl, 5.4, '#222');
+    L(curl, 2.6, '#f08fb0');
+    G.fillStyle = '#111';
+    for (const r of [[114, 23, 36, 3], [126, 26, 18, 3], [129, 29, 12, 3], [147, 26, 6, 3]]) G.fillRect(...r);
+    G.fillStyle = '#fff';
+    G.fillRect(129, 26, 3, 3);
+    G.fillRect(132, 29, 3, 3);
+  },
+  plane() {   // 반창고 하나
+    G.save();
+    G.translate(123, 17);
+    G.rotate(-0.55);
+    P([[-11, -4], [11, -4], [11, 4], [-11, 4]], '#e8b992');
+    P([[-4, -4], [4, -4], [4, 4], [-4, 4]], '#f6dcc2');
+    G.restore();
+  },
+  bolt1() {   // 무지개 우산 모자
+    L([[128, 17], [128, 0]], 2.6);
+    const cs = ['#e8605a', '#f3a04a', '#f6d24a', '#6fb46a', '#4a55b8', '#9a6fc4'];
+    const top = -22, low = 1;
+    cs.forEach((c, i) => {
+      const a = 99 + i * 58 / 6, b = 99 + (i + 1) * 58 / 6;
+      G.beginPath();
+      G.moveTo(128, top);
+      G.quadraticCurveTo(128 + (a - 128) * 0.95, top + 1, a, low);
+      G.quadraticCurveTo((a + b) / 2, low - 6, b, low);
+      G.quadraticCurveTo(128 + (b - 128) * 0.95, top + 1, 128, top);
+      G.closePath();
+      G.fillStyle = c;
+      G.fill();
+      ink(1.6);
+    });
+    L([[128, top], [128, top - 4]], 2.6);
+  },
+  bolt50() {   // 조이스틱 모양 피뢰침
+    P([[117, 17], [119, 11], [136, 11], [139, 17]], '#515151');
+    L([[128, 12], [125, -8]], 6.4, '#222');
+    L([[128, 12], [125, -8]], 3.2, '#c9cdd2');
+    blob(124, -14, 8, RED);
+    L([[120, -17], [123, -19]], 1.8, '#fff');
+  },
+  fog() {   // 손전등: 빛이 서서히 옅어지며 깜빡깜빡
+    const on = Math.max(0.12, Math.min(1, 0.65 + Math.sin(clock * 5) * 1.1));
+    const g = G.createLinearGradient(157, 0, 203, 0);
+    g.addColorStop(0, 'rgba(255,244,150,' + (0.95 * on).toFixed(3) + ')');
+    g.addColorStop(0.5, 'rgba(255,244,150,' + (0.5 * on).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(255,244,150,0)');
+    G.fillStyle = g;
+    path([[157, 28], [203, 9], [203, 56], [157, 36]]);
+    G.fill();
+    P([[140, 29], [151, 27], [157, 25], [158, 39], [151, 36], [140, 36]], '#515151');
+    L([[143, 30], [143, 35]], 1.4, '#999');
+  },
+  santa() {   // 산타 모자
+    P([[114, 17], [115, 9], [108, 10], [104, 17], [101, 13], [106, 3], [118, -3], [131, -1], [139, 7], [143, 18]], RED);
+    P([[112, 15], [128, 11], [144, 17], [142, 23], [128, 18], [113, 22]], WHITE);
+    blob(102, 16, 5, WHITE);
+  },
+  santa50() {   // 루돌프 머리띠와 코
+    for (const a of [[[118, 16], [110, 3], [109, -12]], [[133, 15], [139, 2], [137, -13]]]) {
+      const d = a[0][0] < 125 ? -1 : 1;
+      const branch = [a[1], [a[1][0] + d * 9, a[1][1] - 4]];
+      L(a, 6.4, '#222');
+      L(branch, 6.4, '#222');
+      L(a, 3.2, BROWN);
+      L(branch, 3.2, BROWN);
+    }
+    L([[112, 20], [124, 14], [139, 18]], 3.8, '#222');
+    circle(153, 33, 12, '#e8453d');
+    L([[149, 27], [153, 25]], 2.8, '#fff');
+  },
+  weather() {   // 목도리
+    P([[112, 44], [96, 47], [82, 44], [89, 52], [80, 58], [99, 58], [117, 53]], RED);
+    P([[104, 30], [112, 25], [120, 38], [133, 44], [144, 39], [143, 49], [131, 55], [117, 50]], RED);
+    L([[87, 49], [95, 50]]);
+    L([[87, 55], [96, 54]]);
+  },
+  song() {   // 미러볼: 색이 계속 바뀌는 무지개빛이 새 위로 반짝반짝
+    const hue = (n, l, a) => 'hsla(' + Math.round((clock * 140 + n * 60) % 360) + ',95%,' + l + '%,' + a + ')';
+    const cx = 92, cy = -10;
+    for (let i = 0; i < 6; i++) {
+      const x = 20 + i * 27 + Math.sin(clock * 2 + i) * 9;
+      const a = 0.55 + 0.25 * Math.sin(clock * 7 + i * 2);
+      const g = G.createLinearGradient(cx, cy, x, 92);
+      g.addColorStop(0, hue(i, 65, a.toFixed(3)));
+      g.addColorStop(0.55, hue(i, 65, (a * 0.55).toFixed(3)));
+      g.addColorStop(1, hue(i, 65, 0));
+      G.fillStyle = g;
+      path([[cx, cy + 6], [x - 13, 92], [x + 13, 92]]);
+      G.fill();
+    }
+    L([[cx, -26], [cx, cy - 12]]);
+    const ball = [];
+    for (let i = 0; i < 10; i++) {
+      const a = i / 10 * 6.283 + 0.3;
+      ball.push([cx + Math.cos(a) * 13, cy + Math.sin(a) * 13]);
+    }
+    P(ball, '#cfd6de');
+    G.save();
+    path(ball);
+    G.clip();
+    const step = Math.floor(clock * 8);
+    for (let y = -4; y < 4; y++) for (let x = -4; x < 4; x++) if ((x + y) & 1) {
+      G.fillStyle = hue(x * 2 + y + step, 65, 1);
+      G.fillRect(cx + x * 5, cy + y * 5, 5, 5);
+    }
+    for (const d of [-5, 3]) {
+      L([[cx - 13, cy + d], [cx + 13, cy + d]], 0.9);
+      L([[cx + d, cy - 13], [cx + d, cy + 13]], 0.9);
+    }
+    G.restore();
+    path(ball);
+    G.closePath();
+    ink(1.9);
+    [[35, 20], [70, 58], [104, 42], [58, 32], [150, 8], [22, 62], [128, 68], [46, 2]].forEach(([x, y], i) => {
+      const r = 7.5 * Math.max(0, Math.sin(clock * 6 + i * 1.7));
+      G.fillStyle = i % 3 ? hue(i, 70, 1) : '#fff';
+      path([[x, y - r], [x + r * .3, y - r * .3], [x + r, y], [x + r * .3, y + r * .3], [x, y + r],
+            [x - r * .3, y + r * .3], [x - r, y], [x - r * .3, y - r * .3]]);
+      G.fill();
+    });
+  },
+  all() {   // 노란 왕관, 럭셔리 선글라스, 금목걸이
+    P([[115, 17], [112, -3], [121, 6], [127, -8], [134, 6], [144, -1], [139, 18], [127, 15]], YELLOW);
+    blob(112, -4, 2, YELLOW);
+    blob(127, -9, 2, YELLOW);
+    blob(144, -2, 2, YELLOW);
+    L([[111, 23], [122, 25]], 3, '#d9a62e');
+    P([[121, 22], [139, 21], [143, 25], [139, 35], [126, 35]], '#221d26');
+    P([[143, 24], [150, 25], [148, 32], [142, 32]], '#221d26');
+    L([[121, 22], [139, 21], [143, 25], [139, 35], [126, 35], [121, 22]], 2, '#e9b93c');
+    L([[143, 24], [150, 25], [148, 32], [142, 32]], 2, '#e9b93c');
+    L([[127, 25], [132, 24]], 1.8, '#fff');
+    for (const p of [[108, 32], [111, 42], [117, 50], [125, 55], [133, 54], [140, 48], [143, 41]]) blob(p[0], p[1], 3.4, '#f2bf35');
+    blob(130, 63, 6.5, '#f2bf35');
+    L([[128, 61], [130, 60]], 1.8, '#fff');
+  }
+};
+
+// ---- 업적 메뉴 ----
+const thumbs = {};
+// 메뉴에 보여줄 작은 그림. 못 깬 업적은 실루엣
+function thumb(id, locked) {
+  const key = id + (locked ? '-x' : '');
+  const moving = !locked && (id === 'fog' || id === 'song');
+  if (thumbs[key] && !moving) return thumbs[key];
+  const c = thumbs[key] || document.createElement('canvas');
+  c.width = 630; c.height = 402;           // 크기를 다시 넣으면 그림이 지워져요
+  const g = c.getContext('2d');
+  g.scale(3, 3);
+  g.translate(6, 44);
+  g.drawImage(birdIdle, 0, 0, 156, 94);
+  if (SKINS[id]) { G = g; SKINS[id](); G = ctx; }
+  if (locked) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#2b4468';
+    g.fillRect(0, 0, c.width, c.height);
+  }
+  if (birdIdle.complete && birdIdle.width) thumbs[key] = c;
+  return c;
+}
+
+function menuLayout() {
+  const cols = W >= 900 ? 5 : 3, rows = Math.ceil(ACHIEVEMENTS.length / cols);
+  const w = Math.min(228, (W - 24) / cols), h = Math.min(186, (H - 130) / rows);
+  return { cols: cols, w: w, h: h, x: (W - w * cols) / 2, y: 70 + Math.max(0, (H - 130 - h * rows) / 2) };
+}
+
+// 긴 글은 띄어쓰기에서 줄바꿈
+function wrap(str, max) {
+  const lines = [''];
+  for (const word of str.split(' ')) {
+    const last = lines[lines.length - 1], next = last ? last + ' ' + word : word;
+    if (last && ctx.measureText(next).width > max) lines.push(word);
+    else lines[lines.length - 1] = next;
+  }
+  return lines;
+}
+
+function drawMenu() {
+  ctx.fillStyle = WEATHERS.clear.sky;
+  ctx.fillRect(0, 0, W, H);
+  text('업적', 48, 30, '400', '#fff', STONE);
+  const m = menuLayout();
+  ACHIEVEMENTS.forEach(([id, name, desc], i) => {
+    const x = m.x + (i % m.cols) * m.w, y = m.y + Math.floor(i / m.cols) * m.h;
+    const got = !!save.got[id], on = got && save.skin === id;
+    ctx.fillStyle = 'rgba(255,255,255,' + (on ? 0.22 : 0.07) + ')';
+    ctx.fillRect(x + 4, y + 4, m.w - 8, m.h - 8);
+    if (on) {
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 4, y + 4, m.w - 8, m.h - 8);
+    }
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.font = '400 14px ' + STONE;
+    const names = wrap(name, m.w - 16);
+    ctx.font = '400 11px ' + STONE;
+    const descs = wrap(desc, m.w - 16);
+    const textH = names.length * 16 + descs.length * 14 + 4;
+    const room = m.h - textH - 18;
+    const pw = Math.min(m.w - 10, room * 210 / 134), ph = pw * 134 / 210;
+    ctx.drawImage(thumb(id, !got), x + (m.w - pw) / 2, y + 8 + (room - ph) / 2, pw, ph);
+    let ty = y + m.h - textH - 2;
+    ctx.font = '400 14px ' + STONE;
+    for (const line of names) { ctx.fillText(line, x + m.w / 2, ty); ty += 16; }
+    ctx.globalAlpha = 0.7;
+    ctx.font = '400 11px ' + STONE;
+    ty += 1;
+    for (const line of descs) { ctx.fillText(line, x + m.w / 2, ty); ty += 14; }
+    ctx.globalAlpha = 1;
+  });
+  text('back', H - 26, 20, '400', '#fff', STONE);
+}
+
+// 새로 달성한 업적을 잠깐 알려주기
+function drawToast(color) {
+  const t = toasts[0];
+  if (!t) return;
+  ctx.globalAlpha = Math.max(0, Math.min(1, t.t * 5, (2.5 - t.t) * 3));
+  text('업적 달성!', 100, 13, '400', color, STONE);
+  text(t.name, 124, 20, '400', color, STONE);
+  ctx.globalAlpha = 1;
+}
+
+// 누른 곳이 무엇인지 (시작 화면의 업적 버튼, 메뉴의 카드와 back)
+function spot(e) {
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
+  if (state === 'ready') return Math.abs(x - W / 2) < 60 && Math.abs(y - (H / 2 + 118)) < 24 ? 'open' : null;
+  if (state !== 'menu') return null;
+  if (y > H - 56 && Math.abs(x - W / 2) < 70) return 'back';
+  const m = menuLayout();
+  const col = Math.floor((x - m.x) / m.w), row = Math.floor((y - m.y) / m.h);
+  if (col < 0 || col >= m.cols || row < 0) return null;
+  const a = ACHIEVEMENTS[row * m.cols + col];
+  return a ? a[0] : null;
+}
+
+function choose(target) {
+  if (target === 'open') state = 'menu';
+  else if (target === 'back') reset();
+  else if (save.got[target]) { save.skin = target; store(); }
+}
+
 function press() {
+  if (state === 'menu') return;
   if (state === 'over') {
     if (performance.now() - overAt > 500) reset();
     return;
@@ -392,7 +772,7 @@ function hitBuilding(b) {
 
 
 // 비행기: 화면 맨 위를 지나가는 장애물 (위에서만 나는 것을 막기)
-// 산타: 눈 오는 날의 장식 (부딪히지 않음)
+// 산타: 눈 오는 날에 지나감. 부딪히면 게임 오버
 function updateFlyer(dt) {
   if (flyer) {
     flyer.x -= flyer.speed * dt;
@@ -416,6 +796,7 @@ function updateFlyer(dt) {
 
 function update(dt) {
   clock += dt;
+  if (toasts.length && state !== 'menu' && (toasts[0].t += dt) > 2.5) toasts.shift();
   mix = Math.min(1, mix + dt / FADE_TIME);
   for (const d of drops) {   // 비
     d.x -= 260 * d.s * dt; d.y += 900 * d.s * dt;
@@ -451,6 +832,7 @@ function update(dt) {
     if (!b.passed && b.x + b.w < bird.x) {
       b.passed = true;
       score++;
+      checkScore();
       if (score % WEATHER_EVERY === 0) changeWeather();
     }
   }
@@ -463,7 +845,9 @@ function update(dt) {
   fillBuildings();
   updateFlyer(dt);
   updateBolt(dt);
-  if (flyer && flyer.type === 'plane' && touches(flyer.x, flyer.y, PLANE_SHAPE)) end();
+  if (flyer && flyer.type === 'plane' && touches(flyer.x, flyer.y, PLANE_SHAPE)) { unlock('plane'); end(); }
+  if (flyer && flyer.type === 'santa' && SANTA_PARTS.some(p => touches(flyer.x, flyer.y, p))) { unlock('santa'); end(); }
+  if (state === 'play') watch(dt);
 }
 
 function end() {
@@ -564,6 +948,14 @@ function drawPlane(x, y) {
   }
   sketch(x, y, [[7, -4], [12, -8], [18, -8.5], [16, -3]], '#515151');   // 조종석
 }
+
+// 산타 충돌 판정: 루돌프 두 마리와 썰매
+const DEER = [[-2, -10], [3, -16], [11, -18], [19, -5], [42, -9], [41, 6], [13, 7], [9, -5]];
+const SANTA_PARTS = [
+  DEER.map(p => [p[0], p[1] - 3]),
+  DEER.map(p => [p[0] + 48, p[1] + 2]),
+  [[108, -10], [126, -17], [125, -29], [141, -40], [147, -30], [162, -36], [172, -20], [174, -12], [170, 10], [160, 22], [108, 22]]
+];
 
 // 산타 썰매: 건물과 같은 각진 손그림
 function drawSanta(x, y) {
@@ -696,6 +1088,11 @@ function drawBird() {
   ctx.translate(bird.x + BIRD_W / 2, bird.y + BIRD_H / 2);
   ctx.rotate(tilt);
   ctx.drawImage(img, -w * 0.6, -h * 0.52, w, h);
+  if (SKINS[save.skin]) {
+    ctx.translate(-w * 0.6, -h * 0.52);
+    ctx.scale(w / 156, h / 94);
+    SKINS[save.skin]();
+  }
   ctx.restore();
 }
 
@@ -707,6 +1104,7 @@ function text(str, y, size, weight, color, font) {
 }
 
 function draw() {
+  if (state === 'menu') { drawMenu(); return; }
   const look = { sky: color('sky'), text: color('text') };
   ctx.fillStyle = look.sky;
   ctx.fillRect(0, 0, W, H);
@@ -733,6 +1131,10 @@ function draw() {
     ctx.globalAlpha = 0.6;
     text('press to start!', H / 2 + 62, 18, '400', look.text, STONE);
     ctx.globalAlpha = 1;
+    ctx.strokeStyle = look.text;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(W / 2 - 40, H / 2 + 102, 80, 32);
+    text('업적', H / 2 + 119, 17, '400', look.text, STONE);
     ctx.textBaseline = 'alphabetic';
   } else if (state === 'over') {
     ctx.fillStyle = 'rgba(20,30,55,0.55)';
@@ -744,6 +1146,7 @@ function draw() {
     text('replay!', H * 0.4 + REPLAY_Y, 18, '400', '#fff', STONE);
     ctx.globalAlpha = 1;
   }
+  drawToast(state === 'over' ? '#fff' : look.text);
 }
 
 let prev = performance.now();
@@ -764,20 +1167,24 @@ function onReplay(e) {
 
 canvas.addEventListener('pointerdown', e => {
   e.preventDefault();
-  if (state === 'over') replayHeld = onReplay(e);
-  else press();
+  if (state === 'over') { replayHeld = onReplay(e); return; }
+  pick = spot(e);
+  if (!pick && state !== 'menu') press();
 });
 canvas.addEventListener('pointermove', e => {
   replayHover = state === 'over' && e.pointerType === 'mouse' && onReplay(e);
-  canvas.style.cursor = replayHover ? 'pointer' : '';
+  canvas.style.cursor = replayHover || spot(e) ? 'pointer' : '';
 });
 canvas.addEventListener('pointerup', e => {
   if (state === 'over' && replayHeld && onReplay(e)) press();
   replayHeld = false;
+  if (pick && spot(e) === pick) choose(pick);
+  pick = null;
 });
-canvas.addEventListener('pointercancel', () => { replayHeld = false; });
+canvas.addEventListener('pointercancel', () => { replayHeld = false; pick = null; });
 canvas.addEventListener('pointerleave', () => { replayHover = replayHeld = false; });
 window.addEventListener('keydown', e => {
+  if (e.code === 'Escape' && state === 'menu') reset();
   if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat) press(); }
 });
 // 휴대폰은 손가락을 뗄 때 소리 재생이 허용되는 경우가 있어서 한 번 더 시도
