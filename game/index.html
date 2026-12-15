@@ -13,8 +13,11 @@
 </head>
 <body>
 <canvas id="game" aria-label="날아라 새야 게임"></canvas>
-<!-- 배경음악: 이 폴더(game)에 bgm.mp3 파일을 올리면 자동으로 재생돼요 -->
-<audio id="bgm" src="bgm.mp3" loop preload="auto"></audio>
+<!-- 배경음악: 이 폴더(game)에 bgm.wav 또는 bgm.mp3 파일을 올리면 자동으로 재생돼요 -->
+<audio id="bgm" loop preload="auto">
+  <source src="bgm.wav" type="audio/wav">
+  <source src="bgm.mp3" type="audio/mpeg">
+</audio>
 <script>
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
