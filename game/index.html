@@ -691,6 +691,19 @@ function wrap(str, max) {
   return lines;
 }
 
+// 외곽선 없이 둥근 반투명 판
+function panel(x, y, w, h, r, alpha) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(255,255,255,' + alpha + ')';
+  ctx.fill();
+}
+
 function drawMenu() {
   ctx.fillStyle = WEATHERS.clear.sky;
   ctx.fillRect(0, 0, W, H);
@@ -699,13 +712,7 @@ function drawMenu() {
   ACHIEVEMENTS.forEach(([id, name, desc], i) => {
     const x = m.x + (i % m.cols) * m.w, y = m.y + Math.floor(i / m.cols) * m.h;
     const got = !!save.got[id], on = got && save.skin === id;
-    ctx.fillStyle = 'rgba(255,255,255,' + (on ? 0.22 : 0.07) + ')';
-    ctx.fillRect(x + 4, y + 4, m.w - 8, m.h - 8);
-    if (on) {
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x + 4, y + 4, m.w - 8, m.h - 8);
-    }
+    panel(x + 4, y + 4, m.w - 8, m.h - 8, 18, on ? 0.3 : 0.07);   // 착용 중인 칸은 더 밝게
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff';
     ctx.font = '400 14px ' + STONE;
@@ -1193,7 +1200,7 @@ function draw() {
   ctx.fillText(score, W - 24, 44);
   ctx.font = '500 11px ' + FONT;
   ctx.globalAlpha = 0.65;
-  ctx.fillText('최고 ' + best, W - 24, 70);
+  ctx.fillText('high score ' + best, W - 24, 70);
   ctx.globalAlpha = 1;
 
   if (state === 'ready') {
@@ -1202,9 +1209,7 @@ function draw() {
     ctx.globalAlpha = 0.6;
     text('press to start!', H / 2 + 62, 18, '400', look.text, STONE);
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = look.text;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(W / 2 - 40, H / 2 + 102, 80, 32);
+    panel(W / 2 - 44, H / 2 + 101, 88, 34, 17, 0.2);
     text('업적', H / 2 + 119, 17, '400', look.text, STONE);
     ctx.textBaseline = 'alphabetic';
   } else if (state === 'over') {
