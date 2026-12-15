@@ -33,6 +33,7 @@ const BIRD_W = 60, BIRD_H = 34;  // 새의 충돌 판정 크기
 const BGM_VOLUME = 0.6;
 const FADE_TIME = 3;          // 날씨가 바뀌는 데 걸리는 시간(초)
 const PLANE_EVERY = [6, 11];  // 비행기가 나오는 간격(초)
+const REPLAY_Y = 88;          // replay! 글자 위치 (게임 오버 글자 기준)
 
 const WEATHERS = {
   clear: { sky:'#5c8dd3', window:'#bdb9b7', cloud:'#eae5e2', text:'#ffffff' },
@@ -43,6 +44,7 @@ const WEATHERS = {
 
 let W, H, k;
 let state = 'ready';         // ready, play, over
+let replayHover = false, replayHeld = false;
 let bird, buildings, clouds, drops, flakes, flyer, planeIn;
 let oldWeather = 'clear', mix = 1;   // mix: 0 이면 이전 날씨, 1 이면 새 날씨
 let score, weather, overAt, flapUntil = 0, nextCloudIn, clock = 0;
@@ -71,16 +73,18 @@ function resize() {
 
 function reset() {
   state = 'ready';
+  replayHover = replayHeld = false;
+  canvas.style.cursor = '';
   score = 0;
   weather = 'clear';
   oldWeather = 'clear';
   mix = 1;
   flyer = null;
   planeIn = rand(PLANE_EVERY[0], PLANE_EVERY[1]);
-  bird = { x: Math.max(60, W * 0.18), y: H * 0.45, vy: 0 };
+  bird = { x: Math.max(60, W * 0.18), y: H / 2 - 110, vy: 0 };
   buildings = [];
   clouds = [];
-  nextCloudIn = 200;
+  nextCloudIn = rand(100, 500);
   drops = Array.from({ length: Math.round(W * H / 6000) }, () => ({ x: rand(0, W), y: rand(0, H), s: rand(0.6, 1.4) }));
   flakes = Array.from({ length: Math.round(W * H / 6000) }, () => ({ x: rand(0, W), y: rand(0, H), s: rand(0.6, 1.4) }));
   fillBuildings();
@@ -136,19 +140,32 @@ function quad(x, y, w, h) {
   return [[x + j(), y + j()], [x + w + j(), y + j()], [x + w + j(), y - h + j()], [x + j(), y - h + j()]];
 }
 
+const CLOUD_SHAPES = [
+  // 봉우리 둘
+  [[.04,.95],[0,.7],[.1,.52],[.22,.5],[.27,.2],[.42,.03],[.6,.08],[.68,.34],[.82,.3],[.94,.48],[1,.74],[.95,.95],[.7,1],[.4,.96]],
+  // 몽글몽글 봉우리 셋
+  [[.05,.96],[0,.72],[.07,.55],[.18,.52],[.2,.34],[.3,.24],[.39,.36],[.42,.12],[.52,0],[.63,.1],[.66,.34],[.76,.24],[.86,.32],[.88,.52],[.97,.58],[1,.8],[.93,.97],[.5,1]],
+  // 길고 납작한 구름
+  [[.03,.92],[0,.68],[.12,.56],[.2,.36],[.34,.34],[.42,.55],[.55,.42],[.68,.22],[.8,.28],[.84,.52],[.97,.62],[1,.82],[.92,.96],[.6,.9],[.3,.98]],
+  // 통통하게 하나로 솟은 구름
+  [[.12,.96],[0,.74],[.06,.5],[.2,.46],[.22,.2],[.36,.04],[.56,0],[.72,.12],[.78,.4],[.93,.46],[1,.7],[.88,.97],[.5,.93]],
+  // 한쪽으로 꼬리가 늘어진 구름
+  [[0,.86],[.16,.72],[.3,.7],[.34,.42],[.46,.3],[.56,.36],[.64,.08],[.8,.04],[.9,.2],[.9,.42],[1,.56],[.98,.86],[.82,1],[.5,.94],[.22,.98]]
+];
+
 function addCloud() {
-  const w = rand(100, 160), h = w * 0.45, x = W + 20;
+  const w = rand(80, 190), h = w * rand(0.38, 0.52), x = W + 20;
   let roof = H;
   for (const b of buildings) {
     if (b.x < x + w + 160 && b.x + b.w > x - 160) roof = Math.min(roof, H - b.h);
   }
-  const lowest = Math.min(H * 0.24, roof - 150 - h);
+  const lowest = Math.min(H * 0.48, roof - 150 - h);
   if (lowest < 8) return;   // 틈이 없으면 구름을 만들지 않음
-  // 둥근 윗부분과 평평한 아랫부분을 삐뚤한 점으로
-  const j = () => rand(-0.02, 0.02);
-  const points = [[0.04, 0.95], [0, 0.7], [0.1, 0.52], [0.22, 0.5], [0.27, 0.2], [0.42, 0.03],
-                  [0.6, 0.08], [0.68, 0.34], [0.82, 0.3], [0.94, 0.48], [1, 0.74], [0.95, 0.95],
-                  [0.7, 1], [0.4, 0.96]].map(p => [(p[0] + j()) * w, (p[1] + j() * 2) * h]);
+  // 여러 모양 중 하나를 골라 좌우를 뒤집거나 점을 흔들기
+  const shape = CLOUD_SHAPES[Math.floor(rand(0, CLOUD_SHAPES.length))];
+  const flip = Math.random() < 0.5;
+  const j = () => rand(-0.025, 0.025);
+  const points = shape.map(p => [((flip ? 1 - p[0] : p[0]) + j()) * w, (p[1] + j() * 2) * h]);
   clouds.push({ x: x, y: rand(8, lowest), w: w, h: h, points: points });
 }
 
@@ -237,7 +254,7 @@ function update(dt) {
     if (d.y > H) { d.y = -20; d.x = rand(0, W * 1.3); }
     if (d.x < -20) d.x += W + 40;
   }
-  if (state === 'ready') { bird.y = H * 0.45 + Math.sin(clock * 4) * 8; return; }
+  if (state === 'ready') { bird.y = H / 2 - 110 + Math.sin(clock * 4) * 8; return; }
   if (state !== 'play') return;
 
   const speed = Math.min(MAX_SPEED, START_SPEED + score * 1.2);
@@ -249,7 +266,7 @@ function update(dt) {
   nextCloudIn -= speed * dt;
   if (nextCloudIn <= 0) {
     addCloud();
-    nextCloudIn = rand(420, 700);
+    nextCloudIn = Math.random() < 0.35 ? rand(220, 360) : rand(400, 1100);   // 어쩔 땐 몰리고 어쩔 땐 뜸하게
   }
 
   for (const b of buildings) {
@@ -416,18 +433,25 @@ function draw() {
   ctx.fillText(score, W - 24, 44);
   ctx.font = '500 14px ' + FONT;
   ctx.globalAlpha = 0.65;
-  ctx.fillText('최고 ' + best, W - 24, 66);
+  ctx.fillText('최고 ' + best, W - 24, 80);
   ctx.globalAlpha = 1;
 
   if (state === 'ready') {
-    text('날아라 새야', H * 0.3, 52, '400', look.text, STONE);
-    text('press to start!', H * 0.3 + 48, 24, '400', look.text, STONE);
+    ctx.textBaseline = 'middle';          // 제목을 화면 정가운데에
+    text('날아라 새야', H / 2, 52, '400', look.text, STONE);
+    ctx.globalAlpha = 0.6;
+    text('press to start!', H / 2 + 68, 24, '400', look.text, STONE);
+    ctx.globalAlpha = 1;
+    ctx.textBaseline = 'alphabetic';
   } else if (state === 'over') {
     ctx.fillStyle = 'rgba(20,30,55,0.55)';
     ctx.fillRect(0, 0, W, H);
     text('GAME OVER', H * 0.4, 52, '400', '#fff', STONE);
-    text('score ' + score, H * 0.4 + 48, 28, '400', '#fff', STONE);
-    text('replay!', H * 0.4 + 90, 22, '400', '#fff', STONE);
+    ctx.globalAlpha = 0.75;
+    text('score ' + score, H * 0.4 + 46, 22, '400', '#fff', STONE);
+    ctx.globalAlpha = replayHover || replayHeld ? 1 : 0.5;
+    text('replay!', H * 0.4 + REPLAY_Y, 18, '400', '#fff', STONE);
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -440,7 +464,28 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-canvas.addEventListener('pointerdown', e => { e.preventDefault(); press(); });
+// 마우스나 손가락이 replay! 위에 있는지
+function onReplay(e) {
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
+  return Math.abs(x - W / 2) < 70 && Math.abs(y - (H * 0.4 + REPLAY_Y - 6)) < 30;
+}
+
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (state === 'over') replayHeld = onReplay(e);
+  else press();
+});
+canvas.addEventListener('pointermove', e => {
+  replayHover = state === 'over' && e.pointerType === 'mouse' && onReplay(e);
+  canvas.style.cursor = replayHover ? 'pointer' : '';
+});
+canvas.addEventListener('pointerup', e => {
+  if (state === 'over' && replayHeld && onReplay(e)) press();
+  replayHeld = false;
+});
+canvas.addEventListener('pointercancel', () => { replayHeld = false; });
+canvas.addEventListener('pointerleave', () => { replayHover = replayHeld = false; });
 window.addEventListener('keydown', e => {
   if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat) press(); }
 });
