@@ -34,7 +34,7 @@ const MAX_SPEED = 620;       // 최고 속도
 const SPEED_PER_POINT = 1.4; // 1점마다 아주 조금씩 더해지는 속도
 const WEATHER_EVERY = 50;    // 날씨가 바뀌는 점수 간격
 const BIRD_W = 60, BIRD_H = 34;  // 새의 충돌 판정 크기
-const BGM_VOLUME = 0.6;
+const BGM_VOLUME = 0.3;       // 배경음악 크기 (0 ~ 1)
 const FADE_TIME = 3;          // 날씨가 바뀌는 데 걸리는 시간(초)
 const BEACON_HEIGHT = 300;     // 이보다 높은 건물에 빨간 불빛
 const SANTA_GAP = 10;        // 산타는 최소 이 시간(초)이 지나야 다시 나옴
@@ -237,10 +237,27 @@ function planeWait() {
   return Math.random() < 0.25 ? rand(0.1, 0.8) : rand(3, 12);
 }
 
+// 아이폰은 audio.volume 이 무시돼서, Web Audio 로 크기를 줄여 재생
+let audioCtx = null;
 function startMusic() {
-  bgm.volume = BGM_VOLUME;
-  const p = bgm.play();
-  if (p) p.catch(() => {});   // bgm.mp3 가 아직 없으면 조용히 넘어감
+  if (!audioCtx) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+      const gain = audioCtx.createGain();
+      gain.gain.value = BGM_VOLUME;
+      audioCtx.createMediaElementSource(bgm).connect(gain);
+      gain.connect(audioCtx.destination);
+    } catch (e) {
+      audioCtx = null;
+      bgm.volume = BGM_VOLUME;
+    }
+  }
+  if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+  if (bgm.paused) {
+    const p = bgm.play();
+    if (p) p.catch(() => {});   // 음원 파일이 없으면 조용히 넘어감
+  }
 }
 
 function press() {
@@ -700,6 +717,8 @@ canvas.addEventListener('pointerleave', () => { replayHover = replayHeld = false
 window.addEventListener('keydown', e => {
   if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat) press(); }
 });
+// 휴대폰은 손가락을 뗄 때 소리 재생이 허용되는 경우가 있어서 한 번 더 시도
+window.addEventListener('pointerup', () => { if (state !== 'ready') startMusic(); });
 window.addEventListener('resize', resize);
 resize();
 requestAnimationFrame(loop);
