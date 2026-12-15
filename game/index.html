@@ -1086,12 +1086,21 @@ function drawSanta(x, y) {
       [[[0, -10], [3, -16], [11, -18], [14, -13], [19, -5], [34, -6], [42, -9],
         [44, -4], [41, 6], [27, 9], [13, 7], [9, -5], [2, -5]], brown]
     ]);
-    ctx.strokeStyle = brown;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();                                  // 뿔
-    ctx.moveTo(ox + 9, oy - 17); ctx.lineTo(ox + 12, oy - 27); ctx.lineTo(ox + 8, oy - 33);
-    ctx.moveTo(ox + 12, oy - 27); ctx.lineTo(ox + 19, oy - 32);
-    ctx.stroke();
+    // 뿔: 외곽선이 있는 굵은 가지 (머리에 이어짐)
+    const horn = [[[9, -17], [11, -26], [8, -33]], [[11, -26], [18, -31]], [[10, -21], [4, -25]]];
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const [w, c, from] of [[5.6, '#161616', -3], [2.8, brown, 3]]) {
+      ctx.strokeStyle = c;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      horn.forEach((h, n) => {
+        ctx.moveTo(ox + h[0][0], oy + h[0][1] + (n === 0 ? from : 0));
+        for (let q = 1; q < h.length; q++) ctx.lineTo(ox + h[q][0], oy + h[q][1]);
+      });
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
     ctx.fillStyle = '#161616';
     ctx.fillRect(ox + 6, oy - 14, 2, 3);              // 눈
     sketch(ox, oy, [[-3, -11], [2, -12], [3, -7], [-2, -6]], red);   // 빨간 코 (두 마리 모두)
@@ -1101,15 +1110,11 @@ function drawSanta(x, y) {
   const sack = '#b9956a';
   sketch(x, y, [[147, -1], [141, -8], [139, -17], [143, -25], [150, -30], [153, -33], [161, -33], [164, -30], [171, -25], [175, -17], [173, -8], [168, -1]], sack);
   sketch(x, y, [[152, -33], [149, -42], [155, -38], [158, -45], [161, -38], [167, -42], [163, -33]], sack);   // 주름진 윗자락
-  sketch(x, y, [[150, -35], [165, -35], [166, -30], [149, -30]], red);                                       // 묶은 끈
-  sketch(x, y, [[152, -20], [162, -21], [163, -11], [153, -10]], '#d6b98c');                                 // 덧댄 천
-  ctx.strokeStyle = '#161616';
-  ctx.lineWidth = 1;
-  ctx.setLineDash([2, 2]);
-  ctx.beginPath();
-  ctx.moveTo(x + 152, y - 20); ctx.lineTo(x + 162, y - 21); ctx.lineTo(x + 163, y - 11); ctx.lineTo(x + 153, y - 10); ctx.closePath();
-  ctx.stroke();
-  ctx.setLineDash([]);
+  // 리본으로 묶음: 띠 + 나비 매듭
+  sketch(x, y, [[151, -35], [164, -35], [165, -31], [150, -31]], red);
+  sketch(x, y, [[157, -33], [147, -40], [146, -31]], red);                  // 왼쪽 날개
+  sketch(x, y, [[157, -33], [167, -40], [168, -31]], red);                  // 오른쪽 날개
+  sketch(x, y, [[155, -36], [159, -36], [159, -31], [155, -31]], '#9b2f2b');   // 매듭
   // 산타: 몸, 얼굴, 수염, 모자
   sketch(x, y, [[124, 0], [126, -17], [134, -21], [144, -17], [146, 0]], red);
   sketch(x, y, [[127, -29], [137, -30], [138, -21], [128, -20]], '#f1d3bd');
