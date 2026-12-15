@@ -49,7 +49,7 @@ const WEATHERS = {
   rain:  { sky:'#737e8b', window:'#bdb9b7', cloud:'#56606c', text:'#ffffff' },
   rainNight: { sky:'#121924', window:'#fef27f', cloud:'#2a3341', text:'#ffffff' },
   fog:     { sky:'#dfe3e6', window:'#bdb9b7', cloud:'#b4bac1', text:'#33363b' },
-  fogNight: { sky:'#3a414d', window:'#fef27f', cloud:'#59616e', text:'#ffffff' },
+  fogNight: { sky:'#252b37', window:'#fef27f', cloud:'#59616e', text:'#ffffff' },
   thunder: { sky:'#232733', window:'#fef27f', cloud:'#3d4351', text:'#ffffff' },
   snowNight: { sky:'#1f2a3d', window:'#fef27f', cloud:'#5b6678', text:'#ffffff' },
   snow:  { sky:'#d0d0d0', window:'#bdb9b7', cloud:'#a6abb3', text:'#33363b' }
@@ -567,7 +567,7 @@ function drawWeather() {
 // 안개: 새 앞쪽은 보이고, 멀어질수록 가려짐
 function drawFog() {
   fogLayer(amount('fog'), '236,239,241');     // 낮
-  fogLayer(amount('fogNight'), '96,105,120');  // 밤
+  nightFog(amount('fogNight'));               // 밤
 }
 
 function fogLayer(a, rgb) {
@@ -577,6 +577,20 @@ function fogLayer(a, rgb) {
   g.addColorStop(0, 'rgba(' + rgb + ',0.18)');
   g.addColorStop(0.55, 'rgba(' + rgb + ',0.86)');
   g.addColorStop(1, 'rgba(' + rgb + ',0.98)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 1;
+}
+
+// 밤안개: 하늘색과 비슷한 색으로, 경계 없이 서서히 어둠에 묻힘
+function nightFog(a) {
+  if (a <= 0) return;
+  ctx.globalAlpha = a;
+  const g = ctx.createLinearGradient(bird.x + 40, 0, bird.x + 440, 0);
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10;
+    g.addColorStop(t, 'rgba(44,51,65,' + (0.97 * t * t * (3 - 2 * t)).toFixed(3) + ')');
+  }
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = 1;
