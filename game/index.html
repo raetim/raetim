@@ -13,15 +13,10 @@
 </head>
 <body>
 <canvas id="game" aria-label="날아라 새야 게임"></canvas>
-<!-- 배경음악: 이 폴더(game)에 bgm.wav 또는 bgm.mp3 파일을 올리면 자동으로 재생돼요 -->
-<audio id="bgm" loop preload="auto">
-  <source src="bgm.wav" type="audio/wav">
-  <source src="bgm.mp3" type="audio/mpeg">
-</audio>
+<!-- 배경음악: 이 폴더(game)의 bgm.wav (없으면 bgm.mp3) 를 재생해요 -->
 <script>
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
-const bgm = document.getElementById('bgm');
 const FONT = 'Pretendard, sans-serif';
 const STONE = 'JejuStoneWall, Pretendard, sans-serif';   // 돌담체
 if (document.fonts) document.fonts.load('52px JejuStoneWall', '날아라 새야 GAME OVER score replay! press to start! 0123456789').catch(() => {});
@@ -238,32 +233,69 @@ function planeWait() {
   return Math.random() < 0.25 ? rand(0.1, 0.8) : rand(3, 12);
 }
 
-// 아이폰은 audio.volume 이 무시돼서, Web Audio 로 크기를 줄여 재생
-let audioCtx = null;
-function startMusic() {
-  if (!audioCtx) {
-    try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      audioCtx = new Ctx();
-      const gain = audioCtx.createGain();
-      gain.gain.value = 0;
-      // 음악이 처음 나오기 시작할 때 한 번만 페이드인 (반복될 때는 그대로)
-      bgm.addEventListener('playing', () => {
-        const now = audioCtx.currentTime;
-        gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(BGM_VOLUME, now + BGM_FADE);
-      }, { once: true });
-      audioCtx.createMediaElementSource(bgm).connect(gain);
-      gain.connect(audioCtx.destination);
-    } catch (e) {
-      audioCtx = null;
-      bgm.volume = BGM_VOLUME;
-    }
+// 배경음악: Web Audio 로 재생해야 끊김 없이 반복되고, 아이폰에서도 크기가 조절됨
+const bgmFile = fetch('bgm.wav')
+  .then(r => r.ok ? r : fetch('bgm.mp3'))
+  .then(r => r.ok ? r.arrayBuffer() : null)
+  .catch(() => null);
+let audioCtx = null, gainNode = null, bgmBuffer = null, bgmSource = null;
+let bgmLoopEnd = 0, bgmWanted = false, bgmFaded = false;
+
+// 파일 끝의 무음을 건너뛰고 반복하도록 마지막 소리 위치 찾기 (파일은 바꾸지 않음)
+function lastSound(buffer) {
+  let last = 0;
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const data = buffer.getChannelData(c);
+    let i = data.length - 1;
+    while (i > last && Math.abs(data[i]) < 0.005) i--;
+    last = i;
   }
-  if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
-  if (bgm.paused) {
-    const p = bgm.play();
-    if (p) p.catch(() => {});   // 음원 파일이 없으면 조용히 넘어감
+  return (last + 1) / buffer.sampleRate;
+}
+
+function playMusic() {
+  if (!bgmWanted || !bgmBuffer || bgmSource) return;
+  bgmSource = audioCtx.createBufferSource();
+  bgmSource.buffer = bgmBuffer;
+  bgmSource.loop = true;
+  bgmSource.loopEnd = bgmLoopEnd;
+  bgmSource.connect(gainNode);
+  const now = audioCtx.currentTime;
+  gainNode.gain.cancelScheduledValues(now);
+  if (bgmFaded) {
+    gainNode.gain.setValueAtTime(BGM_VOLUME, now);
+  } else {   // 처음 한 번만 페이드인
+    gainNode.gain.setValueAtTime(0, now);
+    gainNode.gain.linearRampToValueAtTime(BGM_VOLUME, now + BGM_FADE);
+    bgmFaded = true;
+  }
+  bgmSource.start();
+}
+
+function startMusic() {
+  bgmWanted = true;
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    audioCtx = new Ctx();
+    gainNode = audioCtx.createGain();
+    gainNode.connect(audioCtx.destination);
+    bgmFile.then(data => data && audioCtx.decodeAudioData(data, buffer => {
+      bgmBuffer = buffer;
+      bgmLoopEnd = lastSound(buffer);
+      playMusic();
+    }, () => {}));
+  }
+  if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+  playMusic();
+}
+
+// 게임 오버: 음악 바로 끊기
+function stopMusic() {
+  bgmWanted = false;
+  if (bgmSource) {
+    bgmSource.stop();
+    bgmSource = null;
   }
 }
 
@@ -416,6 +448,7 @@ function update(dt) {
 function end() {
   if (state !== 'play') return;
   state = 'over';
+  stopMusic();
   overAt = performance.now();
   if (score > best) {
     best = score;
@@ -725,7 +758,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat) press(); }
 });
 // 휴대폰은 손가락을 뗄 때 소리 재생이 허용되는 경우가 있어서 한 번 더 시도
-window.addEventListener('pointerup', () => { if (state !== 'ready') startMusic(); });
+window.addEventListener('pointerup', () => { if (state === 'play') startMusic(); });
 window.addEventListener('resize', resize);
 resize();
 requestAnimationFrame(loop);
