@@ -580,7 +580,7 @@ function drawBolt() {
 }
 
 function drawBird() {
-  const img = performance.now() < flapUntil ? birdFlap : birdIdle;
+  const img = state === 'over' || performance.now() < flapUntil ? birdFlap : birdIdle;   // 게임 오버면 깜짝 놀란 모습
   if (!img.complete || !img.width) return;
   const w = 100, h = w * img.height / img.width;
   const tilt = state === 'ready' ? 0 : Math.max(-0.2, Math.min(0.3, bird.vy / 1800));
