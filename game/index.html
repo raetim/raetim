@@ -93,8 +93,10 @@ function reset() {
   replayHover = replayHeld = false;
   canvas.style.cursor = '';
   score = 0;
-  weather = 'clear';
-  oldWeather = 'clear';
+  // 확인용: 주소 끝에 ?weather=fog 처럼 붙이면 그 날씨로 시작 (평소에는 맑은 날)
+  const test = new URLSearchParams(location.search).get('weather');
+  weather = WEATHERS[test] ? test : 'clear';
+  oldWeather = weather;
   mix = 1;
   flyer = null;
   planeIn = rand(4, 9);
