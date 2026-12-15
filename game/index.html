@@ -331,6 +331,11 @@ const ACHIEVEMENTS = [
   ['all',     '이제 누가 어린 새지?',       '모든 업적 달성']
 ];
 let save = { got: {}, bolts: 0, santas: 0, seen: [], skin: 'first' };
+// 주소 끝에 ?reset 을 붙이면 업적만 초기화 (최고 점수는 그대로). 한 번 지우고 주소에서 ?reset 을 뺌
+if (new URLSearchParams(location.search).has('reset')) {
+  try { localStorage.removeItem('saeya-ach'); } catch (e) {}
+  history.replaceState(null, '', location.pathname);
+}
 try { Object.assign(save, JSON.parse(localStorage.getItem('saeya-ach'))); } catch (e) {}
 const toasts = [];           // 화면에 알려줄 새 업적
 let fogScore = 0, songTime = 0, pick = null;
