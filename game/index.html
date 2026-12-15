@@ -9,22 +9,19 @@
   @font-face { font-family:'JejuStoneWall'; src:url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2210-EF@1.0/EF_jejudoldam.woff2') format('woff2'); font-display:swap; }
   html, body { margin:0; height:100%; overflow:hidden; background:#5c8dd3; }
   canvas { display:block; width:100vw; height:100vh; height:100dvh; touch-action:none; user-select:none; -webkit-user-select:none; }
-  #sound { position:fixed; top:16px; left:16px; padding:8px 14px; border:0; border-radius:999px; background:rgba(0,0,0,0.35); color:#fff; font:600 13px Pretendard, sans-serif; cursor:pointer; }
 </style>
 </head>
 <body>
 <canvas id="game" aria-label="날아라 새야 게임"></canvas>
-<button id="sound" type="button">소리 끄기</button>
 <!-- 배경음악: 이 폴더(game)에 bgm.mp3 파일을 올리면 자동으로 재생돼요 -->
 <audio id="bgm" src="bgm.mp3" loop preload="auto"></audio>
 <script>
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const bgm = document.getElementById('bgm');
-const soundBtn = document.getElementById('sound');
 const FONT = 'Pretendard, sans-serif';
 const STONE = 'JejuStoneWall, Pretendard, sans-serif';   // 돌담체
-if (document.fonts) document.fonts.load('52px JejuStoneWall', '날아라 새야 game over').catch(() => {});
+if (document.fonts) document.fonts.load('52px JejuStoneWall', '날아라 새야 GAME OVER score replay! press to start! 0123456789').catch(() => {});
 
 // 조절용 값
 const GRAVITY = 1500;        // 떨어지는 힘
@@ -413,12 +410,14 @@ function draw() {
   drawBird();
   drawWeather();
 
-  ctx.font = '700 28px ' + FONT;
+  ctx.font = '400 32px ' + STONE;
   ctx.textAlign = 'right';
   ctx.fillStyle = look.text;
   ctx.fillText(score, W - 24, 44);
   ctx.font = '500 14px ' + FONT;
+  ctx.globalAlpha = 0.65;
   ctx.fillText('최고 ' + best, W - 24, 66);
+  ctx.globalAlpha = 1;
 
   if (state === 'ready') {
     text('날아라 새야', H * 0.3, 52, '400', look.text, STONE);
@@ -426,9 +425,9 @@ function draw() {
   } else if (state === 'over') {
     ctx.fillStyle = 'rgba(20,30,55,0.55)';
     ctx.fillRect(0, 0, W, H);
-    text('game over', H * 0.4, 52, '400', '#fff', STONE);
-    text('score ' + score, H * 0.4 + 46, 24, '600', '#fff');
-    text('replay!', H * 0.4 + 84, 16, '500', '#fff');
+    text('GAME OVER', H * 0.4, 52, '400', '#fff', STONE);
+    text('score ' + score, H * 0.4 + 48, 28, '400', '#fff', STONE);
+    text('replay!', H * 0.4 + 90, 22, '400', '#fff', STONE);
   }
 }
 
@@ -444,11 +443,6 @@ function loop(now) {
 canvas.addEventListener('pointerdown', e => { e.preventDefault(); press(); });
 window.addEventListener('keydown', e => {
   if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat) press(); }
-});
-soundBtn.addEventListener('click', () => {
-  bgm.muted = !bgm.muted;
-  soundBtn.textContent = bgm.muted ? '소리 켜기' : '소리 끄기';
-  soundBtn.blur();
 });
 window.addEventListener('resize', resize);
 resize();
