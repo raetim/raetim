@@ -39,6 +39,7 @@ const WEATHERS = {
   clear: { sky:'#5c8dd3', window:'#bdb9b7', cloud:'#eae5e2', text:'#ffffff' },
   night: { sky:'#18212d', window:'#fef27f', cloud:'#364253', text:'#ffffff' },
   rain:  { sky:'#737e8b', window:'#bdb9b7', cloud:'#56606c', text:'#ffffff' },
+  rainNight: { sky:'#121924', window:'#fef27f', cloud:'#2a3341', text:'#ffffff' },
   snow:  { sky:'#d0d0d0', window:'#bdb9b7', cloud:'#a6abb3', text:'#33363b' }
 };
 
@@ -345,7 +346,7 @@ function drawPlane(x, y) {
   sketch(x, y, [[1, 1], [6, -6], [17, -10], [48, -9], [95, -7], [93, 4], [70, 8], [30, 10], [9, 8]], body);
   sketch(x, y, [[36, 2], [57, 1], [72, 25], [61, 26]], body);
   // 건물 창문처럼 조금씩 삐뚠 창문
-  const glass = amount('night') > 0.5 ? '#fef27f' : '#515151';
+  const glass = amount('night') + amount('rainNight') > 0.5 ? '#fef27f' : '#515151';
   [[17, -5], [28, -4.4], [39, -5.2], [50, -4.6], [61, -4.8]].forEach(p => {
     sketch(x, y, [[p[0], p[1]], [p[0] + 6, p[1] + 0.6], [p[0] + 5.4, p[1] + 7], [p[0] - 0.5, p[1] + 6.4]], glass);
   });
@@ -381,7 +382,7 @@ function drawSanta(x, y) {
 }
 
 function drawWeather() {
-  const rain = amount('rain'), snow = amount('snow');
+  const rain = amount('rain') + amount('rainNight'), snow = amount('snow');
   if (rain > 0) {
     ctx.globalAlpha = rain;
     ctx.strokeStyle = 'rgba(215,230,248,0.6)';
