@@ -719,7 +719,7 @@ function drawMenu() {
     ctx.font = '400 14px ' + STONE;
     const fit = Math.min(1, (m.w - 18) / ctx.measureText(name).width);
     ctx.font = '400 ' + (14 * fit).toFixed(1) + 'px ' + STONE;
-    ctx.fillText(name, x + m.w / 2, y + m.h - 34);
+    ctx.fillText(name, x + m.w / 2, y + m.h - 38);
     ctx.globalAlpha = 0.7;
     ctx.font = '500 9.5px ' + FONT;
     ctx.fillText(desc, x + m.w / 2, y + m.h - 13, m.w - 16);
@@ -735,8 +735,12 @@ function drawToast() {
   // 살짝 튕기며 내려왔다가, 끝날 때 다시 올라감
   const come = Math.min(1, t.t / 0.45) - 1, leave = Math.max(0, (t.t - (TOAST_TIME - 0.3)) / 0.3);
   const show = (1 + 2.4 * come * come * come + 1.4 * come * come) * (1 - leave * leave);
+  // 새와 글자를 한 덩어리로 붙이고, 알림창 길이는 내용에 맞춤
+  const right = t.id === 's500' ? 198 : t.id === 'fog' ? 202 : 170;   // 옆으로 긴 꾸미기는 더 넓게
+  const birdW = (right + 2) * 0.45;
   ctx.font = '400 20px ' + STONE;
-  const w = Math.min(W - 24, Math.max(280, ctx.measureText(t.name).width + 124)), h = 68;
+  const textW = Math.min(ctx.measureText(t.name).width, W - 24 - birdW - 50);
+  const w = 20 + birdW + 12 + textW + 28, h = 68;
   const x = (W - w) / 2, y = -h - 12 + (h + 26) * show;
 
   ctx.save();
@@ -746,17 +750,16 @@ function drawToast() {
   panel(x, y, w, h, h / 2, 0.96);
   ctx.restore();
 
-  // 방금 얻은 새 (130 x 134*130/210 비율 그대로 작게)
-  ctx.drawImage(thumb(t.id, false), x + 10, y + h / 2 - 27, 84, 53.6);
+  ctx.drawImage(thumb(t.id, false), 12, 42, (right + 2) * 3, 336, x + 20, y + h / 2 - 25, birdW, 50.4);
 
-  const mid = x + 94 + (w - 94 - 22) / 2;
-  ctx.textAlign = 'center';
+  const left = x + 20 + birdW + 12;
+  ctx.textAlign = 'left';
   ctx.fillStyle = '#7b8296';
   ctx.font = '600 12px ' + FONT;
-  ctx.fillText('업적 달성!', mid, y + 27);
+  ctx.fillText('업적 달성!', left, y + 25);
   ctx.fillStyle = '#232a3d';
   ctx.font = '400 20px ' + STONE;
-  ctx.fillText(t.name, mid, y + 51, w - 116);
+  ctx.fillText(t.name, left, y + 47, textW);
 }
 
 // 누른 곳이 무엇인지 (시작 화면의 업적 버튼, 메뉴의 카드와 back)
