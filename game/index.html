@@ -37,8 +37,8 @@ const REPLAY_Y = 88;          // replay! 글자 위치 (게임 오버 글자 기
 
 const WEATHERS = {
   clear: { sky:'#5c8dd3', window:'#bdb9b7', cloud:'#eae5e2', text:'#ffffff' },
-  night: { sky:'#10161d', window:'#fef27f', cloud:'#2e3947', text:'#ffffff' },
-  rain:  { sky:'#272c33', window:'#bdb9b7', cloud:'#4b535e', text:'#ffffff' },
+  night: { sky:'#18212d', window:'#fef27f', cloud:'#364253', text:'#ffffff' },
+  rain:  { sky:'#737e8b', window:'#bdb9b7', cloud:'#56606c', text:'#ffffff' },
   snow:  { sky:'#d0d0d0', window:'#bdb9b7', cloud:'#a6abb3', text:'#33363b' }
 };
 
@@ -384,7 +384,7 @@ function drawWeather() {
   const rain = amount('rain'), snow = amount('snow');
   if (rain > 0) {
     ctx.globalAlpha = rain;
-    ctx.strokeStyle = 'rgba(190,210,235,0.45)';
+    ctx.strokeStyle = 'rgba(215,230,248,0.6)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (const d of drops) { ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 6 * d.s, d.y + 20 * d.s); }
@@ -431,16 +431,16 @@ function draw() {
   ctx.textAlign = 'right';
   ctx.fillStyle = look.text;
   ctx.fillText(score, W - 24, 44);
-  ctx.font = '500 14px ' + FONT;
+  ctx.font = '500 11px ' + FONT;
   ctx.globalAlpha = 0.65;
-  ctx.fillText('최고 ' + best, W - 24, 80);
+  ctx.fillText('최고 ' + best, W - 24, 70);
   ctx.globalAlpha = 1;
 
   if (state === 'ready') {
     ctx.textBaseline = 'middle';          // 제목을 화면 정가운데에
     text('날아라 새야', H / 2, 52, '400', look.text, STONE);
     ctx.globalAlpha = 0.6;
-    text('press to start!', H / 2 + 68, 24, '400', look.text, STONE);
+    text('press to start!', H / 2 + 62, 18, '400', look.text, STONE);
     ctx.globalAlpha = 1;
     ctx.textBaseline = 'alphabetic';
   } else if (state === 'over') {
