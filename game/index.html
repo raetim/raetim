@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>날아라 새야</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#5b92d8; }
+  canvas { display:block; width:100vw; height:100vh; height:100dvh; touch-action:none; user-select:none; -webkit-user-select:none; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="날아라 새야 게임"></canvas>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const FONT = 'Pretendard, sans-serif';
+
+// 조절용 값
+const GRAVITY = 1500;      // 떨어지는 힘
+const FLAP = 470;          // 날갯짓 힘
+const START_SPEED = 260;   // 처음 속도
+const MAX_SPEED = 520;     // 최고 속도
+const GROUND = 60;         // 바닥 높이
+const BIRD_W = 64, BIRD_H = 70;
+
+let W, H, k;
+let state = 'ready';       // ready, play, over
+let bird, buildings, clouds, score, overAt;
+let best = 0;
+try { best = Number(localStorage.getItem('saeya-best')) || 0; } catch (e) {}
+
+// 새 그림: 새야 썸네일에서 파란 배경을 지워서 사용
+let birdImg = null;
+const source = new Image();
+source.onload = () => {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 400; c.height = 440;
+    const g = c.getContext('2d');
+    g.drawImage(source, 280, 75, 400, 440, 0, 0, 400, 440);
+    const data = g.getImageData(0, 0, 400, 440);
+    const p = data.data;
+    for (let i = 0; i < p.length; i += 4) {
+      if (p[i + 2] - p[i] > 40) p[i + 3] = 0;
+    }
+    g.putImageData(data, 0, 0);
+    // 아래쪽을 둥글게 다듬기
+    const out = document.createElement('canvas');
+    out.width = 400; out.height = 440;
+    const o = out.getContext('2d');
+    o.beginPath();
+    o.moveTo(0, 0); o.lineTo(400, 0); o.lineTo(400, 340);
+    o.ellipse(200, 340, 165, 92, 0, 0, Math.PI);
+    o.lineTo(0, 340); o.closePath();
+    o.save(); o.clip(); o.drawImage(c, 0, 0); o.restore();
+    o.beginPath(); o.ellipse(200, 340, 160, 90, 0, 0.05, Math.PI - 0.05);
+    o.lineWidth = 4; o.strokeStyle = '#222'; o.stroke();
+    birdImg = out;
+  } catch (e) { birdImg = null; }
+};
+source.src = '../images/thumb-birds.jpg';
+
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  canvas.width = cw * dpr; canvas.height = ch * dpr;
+  k = Math.min(ch / 720, cw / 480);
+  W = cw / k; H = ch / k;
+  ctx.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
+  reset();
+}
+
+function reset() {
+  state = 'ready';
+  score = 0;
+  bird = { x: Math.max(60, W * 0.18), y: H - GROUND - BIRD_H, vy: 0 };
+  buildings = [];
+  clouds = [];
+}
+
+function addBuilding() {
+  const last = buildings[buildings.length - 1];
+  const x = last ? last.x + last.w + rand(260, 420) : W + 100;
+  const b = { x: x, w: rand(70, 130), h: rand(100, 330), passed: false,
+              color: ['#2f4a75', '#3b5c8c', '#e8e4e1', '#24385c'][Math.floor(rand(0, 4))] };
+  // 구름은 건물과 건물 사이 하늘에 배치
+  if (last && Math.random() < 0.65) {
+    const gapStart = last.x + last.w, w = rand(100, 150);
+    const lowest = Math.max(40, H - GROUND - 330 - 130);
+    clouds.push({ x: gapStart + (x - gapStart - w) / 2, y: rand(20, lowest), w: w, h: w * 0.42 });
+  }
+  buildings.push(b);
+}
+
+function press() {
+  if (state === 'over') {
+    if (performance.now() - overAt > 500) reset();
+    else return;
+  }
+  state = 'play';
+  bird.vy = -FLAP;
+}
+
+function hit(x, y, w, h) {
+  // 새의 판정은 그림보다 살짝 작게
+  return bird.x + 12 < x + w && bird.x + BIRD_W - 12 > x &&
+         bird.y + 10 < y + h && bird.y + BIRD_H - 6 > y;
+}
+
+function update(dt) {
+  if (state !== 'play') return;
+  const speed = Math.min(MAX_SPEED, START_SPEED + score * 6);
+  const floor = H - GROUND - BIRD_H;
+
+  bird.vy += GRAVITY * dt;
+  bird.y += bird.vy * dt;
+  if (bird.y > floor) { bird.y = floor; bird.vy = 0; }
+  if (bird.y < 0) { bird.y = 0; bird.vy = 0; }
+
+  while (!buildings.length || buildings[buildings.length - 1].x < W + 200) addBuilding();
+
+  for (const b of buildings) {
+    b.x -= speed * dt;
+    if (!b.passed && b.x + b.w < bird.x) { b.passed = true; score++; }
+    if (hit(b.x, H - GROUND - b.h, b.w, b.h)) end();
+  }
+  for (const c of clouds) {
+    c.x -= speed * dt;
+    if (hit(c.x + c.w * 0.1, c.y + c.h * 0.2, c.w * 0.8, c.h * 0.7)) end();
+  }
+  buildings = buildings.filter(b => b.x + b.w > -50);
+  clouds = clouds.filter(c => c.x + c.w > -50);
+}
+
+function end() {
+  if (state !== 'play') return;
+  state = 'over';
+  overAt = performance.now();
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem('saeya-best', best); } catch (e) {}
+  }
+}
+
+function drawCloud(c) {
+  const x = c.x, y = c.y, w = c.w, h = c.h;
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.ellipse(x + w * 0.27, y + h * 0.66, w * 0.27, h * 0.34, 0, 0, 7);
+  ctx.ellipse(x + w * 0.52, y + h * 0.44, w * 0.26, h * 0.44, 0, 0, 7);
+  ctx.ellipse(x + w * 0.74, y + h * 0.66, w * 0.26, h * 0.34, 0, 0, 7);
+  ctx.fill();
+}
+
+function drawBuilding(b) {
+  const top = H - GROUND - b.h;
+  ctx.fillStyle = b.color;
+  ctx.fillRect(b.x, top, b.w, b.h);
+  ctx.fillStyle = b.color === '#e8e4e1' ? '#5b92d8' : '#ffe9a8';
+  for (let y = top + 16; y < H - GROUND - 24; y += 34) {
+    for (let x = b.x + 14; x + 14 < b.x + b.w - 8; x += 28) ctx.fillRect(x, y, 12, 16);
+  }
+}
+
+function drawBird() {
+  const tilt = state === 'ready' ? 0 : Math.max(-0.25, Math.min(0.25, bird.vy / 2000));
+  ctx.save();
+  ctx.translate(bird.x + BIRD_W / 2, bird.y + BIRD_H / 2);
+  ctx.rotate(tilt);
+  if (birdImg) {
+    ctx.drawImage(birdImg, -BIRD_W * 0.6, -BIRD_H * 0.57, BIRD_W * 1.2, BIRD_H * 1.14);
+  } else {
+    ctx.fillStyle = '#e8e4e1';
+    ctx.beginPath(); ctx.ellipse(0, 0, BIRD_W / 2, BIRD_H / 2, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.fillRect(-16, -12, 5, 14); ctx.fillRect(11, -12, 5, 14);
+    ctx.beginPath(); ctx.moveTo(-9, 8); ctx.lineTo(0, 3); ctx.lineTo(9, 8); ctx.lineTo(0, 14); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function text(str, y, size, weight) {
+  ctx.font = weight + ' ' + size + 'px ' + FONT;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff';
+  ctx.fillText(str, W / 2, y);
+}
+
+function draw() {
+  ctx.fillStyle = '#5b92d8';
+  ctx.fillRect(0, 0, W, H);
+  clouds.forEach(drawCloud);
+  buildings.forEach(drawBuilding);
+  ctx.fillStyle = '#1d2c48';
+  ctx.fillRect(0, H - GROUND, W, GROUND);
+  drawBird();
+
+  ctx.font = '700 28px ' + FONT;
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#fff';
+  ctx.fillText(score, W - 24, 44);
+  ctx.font = '500 14px ' + FONT;
+  ctx.fillText('최고 ' + best, W - 24, 66);
+
+  if (state === 'ready') {
+    text('날아라 새야', H * 0.36, 52, '800');
+    text('화면을 누르거나 스페이스바', H * 0.36 + 44, 18, '500');
+  } else if (state === 'over') {
+    ctx.fillStyle = 'rgba(20,30,55,0.55)';
+    ctx.fillRect(0, 0, W, H);
+    text('게임 오버', H * 0.4, 46, '800');
+    text('점수 ' + score, H * 0.4 + 46, 24, '600');
+    text('다시 누르면 처음부터', H * 0.4 + 84, 16, '500');
+  }
+}
+
+let prev = performance.now();
+function loop(now) {
+  const dt = Math.min(0.033, (now - prev) / 1000);
+  prev = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+canvas.addEventListener('pointerdown', e => { e.preventDefault(); press(); });
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat) press(); }
+});
+window.addEventListener('resize', resize);
+resize();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
