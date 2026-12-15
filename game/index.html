@@ -436,11 +436,11 @@ const SKINS = {
     const t = clock % 1.7;
     const puff = from => t > from && t < from + 0.6 ? Math.min(1, Math.sin((t - from) / 0.6 * Math.PI) * 1.5) : 0;
     const open = Math.max(puff(0), puff(0.7));
-    const reach = 157 + 36 * open, r0 = 9 - 4.5 * open, turns = 9.4 - 5.4 * open;
+    const reach = 162 + 31 * open, r0 = 9 - 4.5 * open, turns = 9.4 - 5.4 * open;
     const tube = [[150, 33], [reach, 33]];
     for (let i = 1; i <= 36; i++) {
       const u = i / 36, a = -1.5708 + u * turns, r = r0 * (1 - 0.7 * u);
-      tube.push([reach + Math.cos(a) * r, 33 + r0 + Math.sin(a) * r]);
+      tube.push([reach + Math.cos(a) * r, 33 - r0 - Math.sin(a) * r]);   // 위로 말림
     }
     L(tube, 7, '#222');
     L(tube, 4.2, '#f08fb0');
