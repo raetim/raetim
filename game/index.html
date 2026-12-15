@@ -185,7 +185,7 @@ function addCloud() {
   for (const b of buildings) {
     if (b.x < x + w + 160 && b.x + b.w > x - 160) roof = Math.min(roof, H - b.h);
   }
-  const lowest = Math.min(H * 0.48, roof - 150 - h);
+  const lowest = Math.min(H / 28, roof - 150 - h);
   if (lowest < 8) return;   // 틈이 없으면 구름을 만들지 않음
   // 여러 모양 중 하나를 골라 좌우를 뒤집거나 점을 흔들기
   const shape = CLOUD_SHAPES[Math.floor(rand(0, CLOUD_SHAPES.length))];
@@ -973,6 +973,20 @@ function sketch(x, y, points, color) {
   ctx.stroke();
 }
 
+// 여러 조각을 하나로 합쳐서 바깥쪽 외곽선만 그림 (조각 사이에 선이 생기지 않음)
+function merged(x, y, parts) {
+  const trace = points => {
+    ctx.beginPath();
+    points.forEach((p, n) => n ? ctx.lineTo(x + p[0], y + p[1]) : ctx.moveTo(x + p[0], y + p[1]));
+    ctx.closePath();
+  };
+  ctx.strokeStyle = '#161616';
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  for (const [points] of parts) { trace(points); ctx.stroke(); }
+  for (const [points, fill] of parts) { trace(points); ctx.fillStyle = fill; ctx.fill(); }
+}
+
 // 안개 낀 날씨에는 구름이 사라짐
 function cloudShown() {
   return 1 - amount('fog') - amount('fogNight');
@@ -1065,13 +1079,13 @@ function drawSanta(x, y) {
   // 루돌프 두 마리
   for (const [dx, up] of [[0, -3], [48, 2]]) {
     const ox = x + dx, oy = y + up;
-    for (const leg of [[[14, 4], [19, 5], [8, 19], [4, 18]], [[21, 6], [25, 5], [21, 20], [17, 20]],
-                       [[34, 5], [38, 4], [43, 19], [39, 20]], [[38, 2], [42, 1], [53, 15], [50, 17]]]) {
-      sketch(ox, oy, leg, brown);
-    }
-    // 몸, 목, 머리를 한 덩어리로
-    sketch(ox, oy, [[0, -10], [3, -16], [11, -18], [14, -13], [19, -5], [34, -6], [42, -9],
-                    [44, -4], [41, 6], [27, 9], [13, 7], [9, -5], [2, -5]], brown);
+    merged(ox, oy, [
+      [[[14, 4], [19, 5], [8, 19], [4, 18]], brown], [[[21, 6], [25, 5], [21, 20], [17, 20]], brown],
+      [[[34, 5], [38, 4], [43, 19], [39, 20]], brown], [[[38, 2], [42, 1], [53, 15], [50, 17]], brown],
+      // 몸, 목, 머리를 한 덩어리로
+      [[[0, -10], [3, -16], [11, -18], [14, -13], [19, -5], [34, -6], [42, -9],
+        [44, -4], [41, 6], [27, 9], [13, 7], [9, -5], [2, -5]], brown]
+    ]);
     ctx.strokeStyle = brown;
     ctx.lineWidth = 2.5;
     ctx.beginPath();                                  // 뿔
@@ -1080,12 +1094,20 @@ function drawSanta(x, y) {
     ctx.stroke();
     ctx.fillStyle = '#161616';
     ctx.fillRect(ox + 6, oy - 14, 2, 3);              // 눈
-    if (dx === 0) sketch(ox, oy, [[-3, -11], [2, -12], [3, -7], [-2, -6]], red);   // 빨간 코
+    sketch(ox, oy, [[-3, -11], [2, -12], [3, -7], [-2, -6]], red);   // 빨간 코 (두 마리 모두)
   }
 
-  // 선물 주머니
-  sketch(x, y, [[146, -4], [142, -18], [149, -29], [147, -35], [156, -32], [162, -36], [161, -28],
-                [172, -20], [170, -2]], brown);
+  // 선물 보따리: 불룩한 자루, 윗부분을 끈으로 묶음
+  const sack = '#b08d62';
+  sketch(x, y, [[146, -1], [141, -10], [142, -20], [149, -27], [155, -30], [162, -29], [169, -23], [172, -12], [170, -1]], sack);
+  sketch(x, y, [[153, -30], [152, -37], [157, -34], [162, -38], [163, -29]], sack);                 // 묶은 윗자락
+  sketch(x, y, [[151, -31], [164, -30], [163, -26], [150, -27]], red);                              // 묶은 끈
+  ctx.strokeStyle = '#161616';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(x + 150, y - 14); ctx.lineTo(x + 156, y - 12);
+  ctx.moveTo(x + 160, y - 17); ctx.lineTo(x + 163, y - 14);
+  ctx.stroke();
   // 산타: 몸, 얼굴, 수염, 모자
   sketch(x, y, [[124, 0], [126, -17], [134, -21], [144, -17], [146, 0]], red);
   sketch(x, y, [[127, -29], [137, -30], [138, -21], [128, -20]], '#f1d3bd');
@@ -1095,12 +1117,12 @@ function drawSanta(x, y) {
   ctx.fillStyle = '#161616';
   ctx.fillRect(x + 129, y - 27, 2, 3);
   sketch(x, y, [[128, -10], [118, -3], [121, 1], [134, -6]], red);             // 팔
-  // 썰매
-  sketch(x, y, [[108, -10], [116, -12], [122, -1], [152, -2], [167, -13], [174, -12], [170, 10],
-                [160, 15], [120, 15], [112, 8]], red);
-  sketch(x, y, [[121, 15], [126, 15], [124, 22], [120, 22]], dark);
-  sketch(x, y, [[155, 15], [160, 15], [161, 22], [157, 22]], dark);
-  sketch(x, y, [[101, 14], [106, 13], [111, 21], [171, 21], [171, 25], [108, 25]], dark);   // 날
+  // 썰매: 몸체, 다리, 날을 한 덩어리로 (사이에 선 없이 바깥 외곽선만)
+  merged(x, y, [
+    [[[121, 15], [126, 15], [124, 22], [120, 22]], dark], [[[155, 15], [160, 15], [161, 22], [157, 22]], dark],
+    [[[101, 14], [106, 13], [111, 21], [171, 21], [171, 25], [108, 25]], dark],
+    [[[108, -10], [116, -12], [122, -1], [152, -2], [167, -13], [174, -12], [170, 10], [160, 15], [120, 15], [112, 8]], red]
+  ]);
 }
 
 function drawWeather() {
@@ -1234,11 +1256,11 @@ function draw() {
   } else if (state === 'over') {
     ctx.fillStyle = 'rgba(20,30,55,0.55)';
     ctx.fillRect(0, 0, W, H);
-    text('GAME OVER', H * 0.4, 52, '400', '#fff', STONE);
+    text('GAME OVER', H / 2, 52, '400', '#fff', STONE);
     ctx.globalAlpha = 0.75;
-    text('score ' + score, H * 0.4 + 46, 22, '400', '#fff', STONE);
+    text('score ' + score, H / 2 + 46, 22, '400', '#fff', STONE);
     ctx.globalAlpha = replayHover || replayHeld ? 1 : 0.5;
-    text('replay!', H * 0.4 + REPLAY_Y, 18, '400', '#fff', STONE);
+    text('replay!', H / 2 + REPLAY_Y, 18, '400', '#fff', STONE);
     ctx.globalAlpha = 1;
   }
   drawToast();
@@ -1257,7 +1279,7 @@ function loop(now) {
 function onReplay(e) {
   const r = canvas.getBoundingClientRect();
   const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
-  return Math.abs(x - W / 2) < 70 && Math.abs(y - (H * 0.4 + REPLAY_Y - 6)) < 30;
+  return Math.abs(x - W / 2) < 70 && Math.abs(y - (H / 2 + REPLAY_Y - 6)) < 30;
 }
 
 canvas.addEventListener('pointerdown', e => {
