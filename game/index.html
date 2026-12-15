@@ -322,7 +322,7 @@ function updateFlyer(dt) {
   } else if (weather === 'snow' || weather === 'snowNight') {
     santaIn -= dt;
     if (santaIn <= 0) {
-      flyer = { type: 'santa', x: W + 100, y: rand(60, H * 0.3), speed: (W + 350) / 0.45 };
+      flyer = { type: 'santa', x: W + 100, y: rand(46, 70), speed: (W + 350) / 0.45 };
       santaIn = santaWait();
     }
   }
