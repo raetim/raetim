@@ -237,28 +237,30 @@ function updateBolt(dt) {
       const aim = Math.max(40, Math.min(H * 0.55, bird.y + BIRD_H / 2));
       const x = W + 20, y = aim - BOLT_DROP;
       const vx = -(x - bird.x - BIRD_W / 2) / BOLT_TIME, vy = BOLT_DROP / BOLT_TIME;
-      // 날아가는 방향 뒤로 이어지는 지그재그 모양
+      // 날아가는 방향 뒤로 길게 뻗는 뾰족한 번개 모양
       const len = Math.hypot(vx, vy), ux = -vx / len, uy = -vy / len;
-      const points = [0, 1, 2, 3, 4].map(n => {
-        const side = n === 0 || n === 4 ? 0 : (n % 2 ? 1 : -1) * rand(10, 18);
-        return [ux * n * 34 - uy * side, uy * n * 34 + ux * side];
-      });
-      bolt = { x: x, y: y, vx: vx, vy: vy, points: points };
+      const place = (u, v) => [ux * u - uy * v, uy * u + ux * v];
+      const jag = p => place(p[0] + (p[0] ? rand(-6, 6) : 0), p[1] + (p[0] ? rand(-4, 4) : 0));
+      const shape = [[0, 0], [112, -40], [98, -10], [196, -48], [182, -20], [300, -46],
+                     [196, 12], [208, -8], [104, 30], [118, 4]].map(jag);
+      const core = [[0, 0], [90, -7], [180, -17], [270, -36]].map(p => place(p[0], p[1]));   // 충돌 판정선
+      bolt = { x: x, y: y, vx: vx, vy: vy, shape: shape, core: core, age: 0 };
       boltIn = rand(2.5, 5);
     }
     return;
   }
+  bolt.age += dt;
   bolt.x += bolt.vx * dt;
   bolt.y += bolt.vy * dt;
-  // 번개 선을 잘게 나눠 새와 닿았는지 확인
-  for (let n = 1; n < bolt.points.length; n++) {
-    const a = bolt.points[n - 1], b = bolt.points[n];
-    for (let t = 0; t <= 1; t += 0.2) {
+  // 번개 가운데 선을 잘게 나눠 새와 닿았는지 확인
+  for (let n = 1; n < bolt.core.length; n++) {
+    const a = bolt.core[n - 1], b = bolt.core[n];
+    for (let t = 0; t <= 1; t += 0.1) {
       const x = bolt.x + a[0] + (b[0] - a[0]) * t, y = bolt.y + a[1] + (b[1] - a[1]) * t;
-      if (hit(x - 2, y - 2, 4, 4)) { end(); return; }
+      if (hit(x - 6, y - 6, 12, 12)) { end(); return; }
     }
   }
-  if (bolt.x < -200 || bolt.y > H + 200) bolt = null;
+  if (bolt.x < -340 || bolt.y > H + 340) bolt = null;
 }
 
 // 새와 건물이 닿았는지: 지붕 모양을 따라 판정
@@ -469,18 +471,24 @@ function drawFog() {
 
 function drawBolt() {
   if (!bolt) return;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
+  if (bolt.age < 0.3) {   // 나타날 때 하늘이 한 번 번쩍
+    ctx.fillStyle = 'rgba(255,250,210,' + 0.35 * (1 - bolt.age / 0.3) + ')';
+    ctx.fillRect(0, 0, W, H);
+  }
   ctx.beginPath();
-  bolt.points.forEach((p, n) => n ? ctx.lineTo(bolt.x + p[0], bolt.y + p[1]) : ctx.moveTo(bolt.x + p[0], bolt.y + p[1]));
-  // 손그림처럼 어두운 외곽선 위에 노란 선
-  ctx.strokeStyle = '#161616';
-  ctx.lineWidth = 9;
+  bolt.shape.forEach((p, n) => n ? ctx.lineTo(bolt.x + p[0], bolt.y + p[1]) : ctx.moveTo(bolt.x + p[0], bolt.y + p[1]));
+  ctx.closePath();
+  ctx.save();
+  ctx.shadowColor = '#fef27f';   // 주변으로 번지는 빛
+  ctx.shadowBlur = 35;
+  ctx.fillStyle = '#fef27f';
+  ctx.fill();
+  ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = '#161616';   // 건물과 같은 손그림 외곽선
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
   ctx.stroke();
-  ctx.strokeStyle = '#fef27f';
-  ctx.lineWidth = 6;
-  ctx.stroke();
-  ctx.lineCap = 'butt';
 }
 
 function drawBird() {
