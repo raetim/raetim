@@ -38,7 +38,7 @@ const SANTA_GAP = 10;        // 산타는 최소 이 시간(초)이 지나야 �
 const SANTA_NIGHT_GAP = 7;   // 눈 오는 밤의 최소 시간
 const REPLAY_Y = 88;          // replay! 글자 위치 (게임 오버 글자 기준)
 
-const RARE = ['snow', 'snowNight', 'fog', 'thunder'];   // 나머지는 커먼 날씨
+const RARE = ['snow', 'snowNight', 'fog', 'fogNight', 'thunder'];   // 나머지는 커먼 날씨
 const RARE_CHANCE = 0.5;                   // 날씨가 바뀔 때 레어가 나올 확률 (확인용 50%, 원래 0.2)
 const BOLT_TIME = 1.3;                     // 번개가 새까지 날아오는 시간(초)
 const BOLT_DROP = 240;                     // 그동안 내려오는 높이 (대각선 기울기)
@@ -49,6 +49,7 @@ const WEATHERS = {
   rain:  { sky:'#737e8b', window:'#bdb9b7', cloud:'#56606c', text:'#ffffff' },
   rainNight: { sky:'#121924', window:'#fef27f', cloud:'#2a3341', text:'#ffffff' },
   fog:     { sky:'#dfe3e6', window:'#bdb9b7', cloud:'#b4bac1', text:'#33363b' },
+  fogNight: { sky:'#3a414d', window:'#fef27f', cloud:'#59616e', text:'#ffffff' },
   thunder: { sky:'#232733', window:'#fef27f', cloud:'#3d4351', text:'#ffffff' },
   snowNight: { sky:'#1f2a3d', window:'#fef27f', cloud:'#5b6678', text:'#ffffff' },
   snow:  { sky:'#d0d0d0', window:'#bdb9b7', cloud:'#a6abb3', text:'#33363b' }
@@ -261,9 +262,9 @@ function updateBolt(dt) {
       const len = Math.hypot(vx, vy), ux = -vx / len, uy = -vy / len;
       const place = (u, v) => [ux * u - uy * v, uy * u + ux * v];
       const jag = p => place(p[0] + (p[0] ? rand(-6, 6) : 0), p[1] + (p[0] ? rand(-4, 4) : 0));
-      const shape = [[0, 0], [112, -40], [98, -10], [196, -48], [182, -20], [300, -46],
-                     [196, 12], [208, -8], [104, 30], [118, 4]].map(jag);
-      const core = [[0, 0], [90, -7], [180, -17], [270, -36]].map(p => place(p[0], p[1]));   // 충돌 판정선
+      const shape = [[0, 0], [52, -18], [48, -7], [94, -23], [90, -12], [132, -22],
+                     [82, 7], [88, -4], [42, 13], [47, 3]].map(jag);
+      const core = [[0, 0], [45, -5], [88, -12], [124, -20]].map(p => place(p[0], p[1]));   // 충돌 판정선
       bolt = { x: x, y: y, vx: vx, vy: vy, shape: shape, core: core, age: 0 };
       boltIn = rand(2.5, 5);
     }
@@ -357,7 +358,7 @@ function update(dt) {
 
   nextCloudIn -= pace * dt;
   if (nextCloudIn <= 0) {
-    addCloud();
+    if (weather !== 'fog' && weather !== 'fogNight') addCloud();
     nextCloudIn = Math.random() < 0.35 ? rand(220, 360) : rand(400, 1100);   // 어쩔 땐 몰리고 어쩔 땐 뜸하게
   }
 
@@ -372,7 +373,7 @@ function update(dt) {
   }
   for (const c of clouds) {
     c.x -= pace * dt;
-    if (hitCloud(c)) { end(); return; }
+    if (cloudShown() > 0.5 && hitCloud(c)) { end(); return; }
   }
   buildings = buildings.filter(b => b.x + b.w > -50);
   clouds = clouds.filter(c => c.x + c.w > -50);
@@ -409,8 +410,17 @@ function sketch(x, y, points, color) {
   ctx.stroke();
 }
 
+// 안개 낀 날씨에는 구름이 사라짐
+function cloudShown() {
+  return 1 - amount('fog') - amount('fogNight');
+}
+
 function drawCloud(c) {
+  const a = cloudShown();
+  if (a <= 0) return;
+  ctx.globalAlpha = a;
   sketch(c.x, c.y, c.points, color('cloud'));
+  ctx.globalAlpha = 1;
 }
 
 function shape(x, points) {
@@ -533,20 +543,40 @@ function drawWeather() {
   if (snow > 0) {
     ctx.globalAlpha = snow;
     ctx.fillStyle = '#ffffff';
-    for (const d of flakes) ellipse(d.x, d.y, 2.8 * d.s, 2.8 * d.s);
+    ctx.strokeStyle = 'rgba(22,22,22,0.55)';
+    ctx.lineWidth = 0.9;
+    ctx.lineJoin = 'round';
+    for (const d of flakes) {
+      // 조각마다 한 번만 삐뚤한 모양을 만들어 둠
+      if (!d.points) {
+        d.points = [0, 1, 2, 3, 4, 5].map(n => {
+          const r = rand(2.8, 4.6) * d.s, t = n * Math.PI / 3;
+          return [Math.cos(t) * r, Math.sin(t) * r];
+        });
+      }
+      ctx.beginPath();
+      d.points.forEach((p, n) => n ? ctx.lineTo(d.x + p[0], d.y + p[1]) : ctx.moveTo(d.x + p[0], d.y + p[1]));
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
   }
   ctx.globalAlpha = 1;
 }
 
 // 안개: 새 앞쪽은 보이고, 멀어질수록 가려짐
 function drawFog() {
-  const a = amount('fog');
+  fogLayer(amount('fog'), '236,239,241');     // 낮
+  fogLayer(amount('fogNight'), '96,105,120');  // 밤
+}
+
+function fogLayer(a, rgb) {
   if (a <= 0) return;
   ctx.globalAlpha = a;
   const g = ctx.createLinearGradient(bird.x + 90, 0, bird.x + 330, 0);
-  g.addColorStop(0, 'rgba(236,239,241,0.18)');
-  g.addColorStop(0.55, 'rgba(236,239,241,0.86)');
-  g.addColorStop(1, 'rgba(236,239,241,0.98)');
+  g.addColorStop(0, 'rgba(' + rgb + ',0.18)');
+  g.addColorStop(0.55, 'rgba(' + rgb + ',0.86)');
+  g.addColorStop(1, 'rgba(' + rgb + ',0.98)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = 1;
@@ -554,24 +584,8 @@ function drawFog() {
 
 function drawBolt() {
   if (!bolt) return;
-  if (bolt.age < 0.3) {   // 나타날 때 하늘이 한 번 번쩍
-    ctx.fillStyle = 'rgba(255,250,210,' + 0.35 * (1 - bolt.age / 0.3) + ')';
-    ctx.fillRect(0, 0, W, H);
-  }
-  ctx.beginPath();
-  bolt.shape.forEach((p, n) => n ? ctx.lineTo(bolt.x + p[0], bolt.y + p[1]) : ctx.moveTo(bolt.x + p[0], bolt.y + p[1]));
-  ctx.closePath();
-  ctx.save();
-  ctx.shadowColor = '#fef27f';   // 주변으로 번지는 빛
-  ctx.shadowBlur = 35;
-  ctx.fillStyle = '#fef27f';
-  ctx.fill();
-  ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle = '#161616';   // 건물과 같은 손그림 외곽선
-  ctx.lineWidth = 2;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
+  // 건물, 구름과 같은 단색 + 얇은 외곽선
+  sketch(bolt.x, bolt.y, bolt.shape, '#f3e58c');
 }
 
 function drawBird() {
