@@ -747,17 +747,17 @@ function drawToast() {
   ctx.shadowColor = 'rgba(10,20,45,0.28)';
   ctx.shadowBlur = 18;
   ctx.shadowOffsetY = 6;
-  panel(x, y, w, h, h / 2, 0.96);
+  panel(x, y, w, h, h / 2, 0.55);
   ctx.restore();
 
   ctx.drawImage(thumb(t.id, false), 12, 42, (right + 2) * 3, 336, x + 20, y + h / 2 - 25, birdW, 50.4);
 
   const left = x + 20 + birdW + 12;
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#7b8296';
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.font = '600 12px ' + FONT;
   ctx.fillText('업적 달성!', left, y + 25);
-  ctx.fillStyle = '#232a3d';
+  ctx.fillStyle = '#fff';
   ctx.font = '400 20px ' + STONE;
   ctx.fillText(t.name, left, y + 47, textW);
 }
