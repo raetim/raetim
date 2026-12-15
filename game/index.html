@@ -723,7 +723,7 @@ function drawMenu() {
     ctx.fillStyle = '#fff';
     ctx.font = '400 14px ' + STONE;
     const names = wrap(name, m.w - 16);
-    ctx.font = '400 11px ' + STONE;
+    ctx.font = '500 11px ' + FONT;
     const descs = wrap(desc, m.w - 16);
     const textH = names.length * 16 + descs.length * 14 + 4;
     const room = m.h - textH - 18;
@@ -733,7 +733,7 @@ function drawMenu() {
     ctx.font = '400 14px ' + STONE;
     for (const line of names) { ctx.fillText(line, x + m.w / 2, ty); ty += 16; }
     ctx.globalAlpha = 0.7;
-    ctx.font = '400 11px ' + STONE;
+    ctx.font = '500 11px ' + FONT;
     ty += 1;
     for (const line of descs) { ctx.fillText(line, x + m.w / 2, ty); ty += 14; }
     ctx.globalAlpha = 1;
