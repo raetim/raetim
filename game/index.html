@@ -105,6 +105,7 @@ function reset() {
   boltIn = 2;
   replayHover = replayHeld = false;
   hideEntry();
+  if (!rankToken) getToken();   // 게임 오버 전에 미리 받아둬야 짧은 판에서도 이름을 적을 수 있어요
   canvas.style.cursor = '';
   score = 0;
   fogScore = songTime = 0;
@@ -720,7 +721,7 @@ function loadRanks() {
 function hideEntry() { entry.style.display = 'none'; entryOn = entrySent = false; }
 
 function showEntry() {
-  if (!rankToken || score <= 0) return;
+  if (score <= 0) return;
   try { entryName.value = localStorage.getItem('saeya-name') || ''; } catch (e) { entryName.value = ''; }
   entryOn = true;
   entrySent = false;
@@ -737,7 +738,7 @@ function showEntry() {
 function submitEntry() {
   const name = entryName.value.trim();
   if (!/^[가-힣A-Za-z0-9]{2,8}$/.test(name)) { badUntil = performance.now() + 700; return; }
-  if (!rankToken) { entry.style.display = 'none'; entrySent = true; return; }
+  if (!rankToken) { badUntil = performance.now() + 700; getToken(); return; }
   try { localStorage.setItem('saeya-name', name); } catch (e) {}
   const body = JSON.stringify({ name: name, score: score, token: rankToken });
   rankToken = null;
@@ -924,7 +925,7 @@ function press() {
     if (performance.now() - overAt > 500) reset();
     return;
   }
-  if (state !== 'play') { hideEntry(); getToken(); }
+  if (state !== 'play') { hideEntry(); if (!rankToken) getToken(); }
   state = 'play';
   bird.vy = -FLAP;
   flapUntil = performance.now() + 80;
