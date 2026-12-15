@@ -86,9 +86,14 @@ function load(src) {
 const birdIdle = load('bird1.png');
 const birdFlap = load('bird2.png');
 
+// 아이패드 분할 화면처럼 resize 알림 없이 크기가 바뀌는 경우도 잡으려고 매 프레임 비교해요
+let sizeKey = '';
+const currentSize = () => canvas.clientWidth + 'x' + canvas.clientHeight + '@' + (window.devicePixelRatio || 1);
+
 function resize() {
   const dpr = window.devicePixelRatio || 1;
   const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  sizeKey = currentSize();
   canvas.width = cw * dpr; canvas.height = ch * dpr;
   k = Math.min(ch / 720, cw / 480);
   W = cw / k; H = ch / k;
@@ -1460,6 +1465,7 @@ let prev = performance.now();
 function loop(now) {
   const dt = Math.max(0, Math.min(0.033, (now - prev) / 1000));
   prev = now;
+  if (currentSize() !== sizeKey) resize();
   update(dt);
   draw();
   requestAnimationFrame(loop);
