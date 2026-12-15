@@ -9,11 +9,23 @@
   @font-face { font-family:'JejuStoneWall'; src:url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2210-EF@1.0/EF_jejudoldam.woff2') format('woff2'); font-display:swap; }
   html, body { margin:0; height:100%; overflow:hidden; background:#5c8dd3; }
   canvas { display:block; width:100vw; height:100vh; height:100dvh; touch-action:none; user-select:none; -webkit-user-select:none; }
+  #entry { position:fixed; left:50%; transform:translateX(-50%); display:none; text-align:center; color:#fff; z-index:5; width:min(300px, 90vw); }
+  #entry .row { display:flex; gap:8px; justify-content:center; }
+  #entry input { width:150px; padding:9px 14px; border:0; border-radius:20px; background:rgba(255,255,255,.22); color:#fff; font-size:16px; text-align:center; outline:none; user-select:text; -webkit-user-select:text; }
+  #entry input::placeholder { color:rgba(255,255,255,.6); }
+  #entry button { border:0; border-radius:20px; padding:9px 16px; background:rgba(255,255,255,.3); color:#fff; font-size:14px; cursor:pointer; }
+  #entry .skip { background:none; margin-top:6px; font-size:12px; opacity:.65; }
+  #entry .hint { font-size:11px; opacity:.7; margin-top:6px; min-height:14px; }
   html, body, canvas { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
 </style>
 </head>
 <body>
 <canvas id="game" aria-label="날아라 새야 게임"></canvas>
+<div id="entry">
+  <div class="row"><input id="entryName" maxlength="8" placeholder="이름" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="entryGo">등록</button></div>
+  <div class="hint" id="entryHint">한글, 영문, 숫자 8자까지</div>
+  <button class="skip" id="entrySkip">등록 안 할래요</button>
+</div>
 <!-- 배경음악: 이 폴더(game)의 bgm.wav (없으면 bgm.mp3) 를 재생해요 -->
 <script>
 const canvas = document.getElementById('game');
@@ -36,6 +48,7 @@ const BEACON_HEIGHT = 300;     // 이보다 높은 건물에 빨간 불빛
 const SANTA_GAP = 10;        // 산타는 최소 이 시간(초)이 지나야 다시 나옴
 const SANTA_NIGHT_GAP = 7;   // 눈 오는 밤의 최소 시간
 const TOAST_TIME = 3.4;       // 업적 알림이 떠 있는 시간(초)
+const RANK_URL = 'https://script.google.com/macros/s/AKfycbxXSGY9NjjquxgjwpavE48fxdEW6gObLQ10V3otRblKyrf3TcIJKeeTab2xU4Nt1W9P/exec';
 const REPLAY_Y = 88;          // replay! 글자 위치 (게임 오버 글자 기준)
 
 const RARE = ['snow', 'snowNight', 'fog', 'fogNight', 'thunder'];   // 나머지는 커먼 날씨
@@ -96,6 +109,7 @@ function reset() {
   bolt = null;
   boltIn = 2;
   replayHover = replayHeld = false;
+  hideEntry();
   canvas.style.cursor = '';
   score = 0;
   fogScore = songTime = 0;
@@ -680,6 +694,47 @@ function thumb(id, locked) {
   return c;
 }
 
+// ---- 랭킹: 구글 시트(Apps Script)에 점수를 보내고 상위 10명을 받아와요
+let ranks = null, rankFailed = false, rankToken = null;
+const entry = document.getElementById('entry');
+const entryName = document.getElementById('entryName');
+const entryHint = document.getElementById('entryHint');
+
+function getToken() {
+  rankToken = null;
+  fetch(RANK_URL + '?start=1&t=' + Date.now()).then(r => r.text()).then(t => { rankToken = t.trim(); }).catch(() => {});
+}
+
+function loadRanks() {
+  ranks = null; rankFailed = false;
+  fetch(RANK_URL + '?t=' + Date.now()).then(r => r.json()).then(d => { ranks = d; }).catch(() => { rankFailed = true; });
+}
+
+function hideEntry() { entry.style.display = 'none'; }
+
+function showEntry() {
+  if (!rankToken || score <= 0) return;
+  try { entryName.value = localStorage.getItem('saeya-name') || ''; } catch (e) { entryName.value = ''; }
+  entryHint.textContent = '한글, 영문, 숫자 8자까지';
+  entry.style.top = ((H / 2 + REPLAY_Y + 36) * k) + 'px';
+  entry.style.display = 'block';
+}
+
+function submitEntry() {
+  const name = entryName.value.trim();
+  if (!/^[가-힣A-Za-z0-9]{1,8}$/.test(name)) { entryHint.textContent = '한글, 영문, 숫자만 1~8자로 적어주세요'; return; }
+  if (!rankToken) { hideEntry(); return; }
+  try { localStorage.setItem('saeya-name', name); } catch (e) {}
+  const body = JSON.stringify({ name: name, score: score, token: rankToken });
+  rankToken = null;
+  fetch(RANK_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: body }).catch(() => {});
+  entryHint.textContent = '등록했어요';
+  setTimeout(hideEntry, 900);
+}
+document.getElementById('entryGo').addEventListener('click', submitEntry);
+document.getElementById('entrySkip').addEventListener('click', hideEntry);
+entryName.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') submitEntry(); });
+
 function menuLayout() {
   const cols = W >= 900 ? 5 : 3, rows = Math.ceil(ACHIEVEMENTS.length / cols);
   const w = Math.min(228, (W - 24) / cols), h = Math.min(186, (H - 130) / rows);
@@ -728,6 +783,37 @@ function drawMenu() {
   text('back', H - 26, 20, '400', '#fff', STONE);
 }
 
+function drawRank() {
+  ctx.fillStyle = WEATHERS.clear.sky;
+  ctx.fillRect(0, 0, W, H);
+  text('랭킹', 48, 30, '400', '#fff', STONE);
+  const w = Math.min(360, W - 40), x = (W - w) / 2, pitch = Math.max(30, Math.min(42, (H - 160) / 10));
+  if (!ranks) {
+    ctx.globalAlpha = 0.7;
+    text(rankFailed ? '랭킹을 불러오지 못했어요' : '불러오는 중...', H / 2, 16, '500', '#fff', FONT);
+    ctx.globalAlpha = 1;
+  } else if (!ranks.length) {
+    ctx.globalAlpha = 0.7;
+    text('아직 등록된 점수가 없어요', H / 2, 16, '500', '#fff', FONT);
+    ctx.globalAlpha = 1;
+  } else {
+    ranks.forEach((r, i) => {
+      const y = 84 + i * pitch;
+      panel(x, y, w, pitch - 6, (pitch - 6) / 2, i === 0 ? 0.3 : 0.12);
+      ctx.fillStyle = '#fff';
+      ctx.font = '400 16px ' + STONE;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText(i + 1, x + 18, y + (pitch - 6) / 2);
+      ctx.fillText(r.name, x + 56, y + (pitch - 6) / 2, w - 130);
+      ctx.textAlign = 'right';
+      ctx.fillText(r.score, x + w - 18, y + (pitch - 6) / 2);
+      ctx.textBaseline = 'alphabetic';
+    });
+  }
+  text('back', H - 26, 20, '400', '#fff', STONE);
+}
+
 // 새로 달성한 업적: 위에서 내려오는 알림창
 function drawToast() {
   const t = toasts[0];
@@ -766,7 +852,13 @@ function drawToast() {
 function spot(e) {
   const r = canvas.getBoundingClientRect();
   const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
-  if (state === 'ready') return Math.abs(x - W / 2) < 60 && Math.abs(y - (H / 2 + 118)) < 24 ? 'open' : null;
+  if (state === 'ready') {
+    if (Math.abs(y - (H / 2 + 118)) >= 24) return null;
+    if (Math.abs(x - (W / 2 - 56)) < 48) return 'open';
+    if (Math.abs(x - (W / 2 + 56)) < 48) return 'rank';
+    return null;
+  }
+  if (state === 'rank') return y > H - 56 && Math.abs(x - W / 2) < 70 ? 'back' : null;
   if (state !== 'menu') return null;
   if (y > H - 56 && Math.abs(x - W / 2) < 70) return 'back';
   const m = menuLayout();
@@ -778,16 +870,18 @@ function spot(e) {
 
 function choose(target) {
   if (target === 'open') state = 'menu';
+  else if (target === 'rank') { state = 'rank'; loadRanks(); }
   else if (target === 'back') reset();
   else if (save.got[target]) { save.skin = target; store(); }
 }
 
 function press() {
-  if (state === 'menu') return;
+  if (state === 'menu' || state === 'rank') return;
   if (state === 'over') {
     if (performance.now() - overAt > 500) reset();
     return;
   }
+  if (state !== 'play') { hideEntry(); getToken(); }
   state = 'play';
   bird.vy = -FLAP;
   flapUntil = performance.now() + 80;
@@ -950,6 +1044,7 @@ function end() {
   state = 'over';
   stopMusic();
   overAt = performance.now();
+  showEntry();
   if (score > best) {
     best = score;
     try { localStorage.setItem('saeya-best', best); } catch (e) {}
@@ -1238,6 +1333,7 @@ function text(str, y, size, weight, color, font) {
 
 function draw() {
   if (state === 'menu') { drawMenu(); return; }
+  if (state === 'rank') { drawRank(); return; }
   const look = { sky: color('sky'), text: color('text') };
   ctx.fillStyle = look.sky;
   ctx.fillRect(0, 0, W, H);
@@ -1264,8 +1360,12 @@ function draw() {
     ctx.globalAlpha = 0.6;
     text('press to start!', H / 2 + 62, 18, '400', look.text, STONE);
     ctx.globalAlpha = 1;
-    panel(W / 2 - 44, H / 2 + 101, 88, 34, 17, 0.2);
-    text('업적', H / 2 + 119, 17, '400', look.text, STONE);
+    panel(W / 2 - 100, H / 2 + 101, 88, 34, 17, 0.2);
+    panel(W / 2 + 12, H / 2 + 101, 88, 34, 17, 0.2);
+    ctx.fillStyle = look.text;
+    ctx.font = '400 17px ' + STONE;
+    ctx.fillText('업적', W / 2 - 56, H / 2 + 119);
+    ctx.fillText('랭킹', W / 2 + 56, H / 2 + 119);
     ctx.textBaseline = 'alphabetic';
   } else if (state === 'over') {
     ctx.fillStyle = 'rgba(20,30,55,0.55)';
@@ -1300,7 +1400,7 @@ canvas.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (state === 'over') { replayHeld = onReplay(e); return; }
   pick = spot(e);
-  if (!pick && state !== 'menu') press();
+  if (!pick && state !== 'menu' && state !== 'rank') press();
 });
 canvas.addEventListener('pointermove', e => {
   replayHover = state === 'over' && e.pointerType === 'mouse' && onReplay(e);
@@ -1315,7 +1415,8 @@ canvas.addEventListener('pointerup', e => {
 canvas.addEventListener('pointercancel', () => { replayHeld = false; pick = null; });
 canvas.addEventListener('pointerleave', () => { replayHover = replayHeld = false; });
 window.addEventListener('keydown', e => {
-  if (e.code === 'Escape' && state === 'menu') reset();
+  if (e.code === 'Escape' && (state === 'menu' || state === 'rank')) reset();
+  if (e.target === entryName) return;
   if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat) press(); }
 });
 // 휴대폰은 손가락을 뗄 때 소리 재생이 허용되는 경우가 있어서 한 번 더 시도
