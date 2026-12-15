@@ -35,16 +35,23 @@ const FADE_TIME = 3;          // 날씨가 바뀌는 데 걸리는 시간(초)
 const PLANE_EVERY = [6, 11];  // 비행기가 나오는 간격(초)
 const REPLAY_Y = 88;          // replay! 글자 위치 (게임 오버 글자 기준)
 
+const RARE = ['snow', 'fog', 'thunder'];   // 나머지는 커먼 날씨
+const RARE_CHANCE = 0.2;                   // 날씨가 바뀔 때 레어가 나올 확률
+const BOLT_DEPTH = 110;                    // 번개가 내려오는 길이
+
 const WEATHERS = {
   clear: { sky:'#5c8dd3', window:'#bdb9b7', cloud:'#eae5e2', text:'#ffffff' },
   night: { sky:'#18212d', window:'#fef27f', cloud:'#364253', text:'#ffffff' },
   rain:  { sky:'#737e8b', window:'#bdb9b7', cloud:'#56606c', text:'#ffffff' },
   rainNight: { sky:'#121924', window:'#fef27f', cloud:'#2a3341', text:'#ffffff' },
+  fog:     { sky:'#9aa1a8', window:'#bdb9b7', cloud:'#c3c8cd', text:'#ffffff' },
+  thunder: { sky:'#232733', window:'#bdb9b7', cloud:'#3d4351', text:'#ffffff' },
   snow:  { sky:'#d0d0d0', window:'#bdb9b7', cloud:'#a6abb3', text:'#33363b' }
 };
 
 let W, H, k;
 let state = 'ready';         // ready, play, over
+let bolt = null, boltIn = 3;
 let replayHover = false, replayHeld = false;
 let bird, buildings, clouds, drops, flakes, flyer, planeIn;
 let oldWeather = 'clear', mix = 1;   // mix: 0 이면 이전 날씨, 1 이면 새 날씨
@@ -74,6 +81,8 @@ function resize() {
 
 function reset() {
   state = 'ready';
+  bolt = null;
+  boltIn = 2;
   replayHover = replayHeld = false;
   canvas.style.cursor = '';
   score = 0;
@@ -175,9 +184,13 @@ function fillBuildings() {
 }
 
 function changeWeather() {
-  const others = Object.keys(WEATHERS).filter(name => name !== weather);
+  // 먼저 커먼/레어를 정하고, 직전 날씨를 뺀 목록에서 고르기
+  const rare = Math.random() < RARE_CHANCE;
+  const others = Object.keys(WEATHERS).filter(name => name !== weather && RARE.includes(name) === rare);
   oldWeather = weather;
   weather = others[Math.floor(rand(0, others.length))];
+  bolt = null;
+  boltIn = 2;
   mix = 0;   // 지나가던 비행기와 산타는 끝까지 지나감
 }
 
@@ -212,6 +225,24 @@ function press() {
   bird.vy = -FLAP;
   flapUntil = performance.now() + 80;
   startMusic();
+}
+
+// 번개: 새의 위치를 미리 알려준 뒤(0.6초) 위에서 내리침(0.25초)
+function updateBolt(dt) {
+  if (weather !== 'thunder' || mix < 1) return;
+  if (!bolt) {
+    boltIn -= dt;
+    if (boltIn <= 0) {
+      const x = bird.x + BIRD_W / 2;
+      const points = [0, 1, 2, 3, 4, 5].map(n => [x + (n ? rand(-22, 22) : 0), BOLT_DEPTH * n / 5]);
+      bolt = { x: x, age: 0, points: points };
+      boltIn = rand(3, 6);
+    }
+    return;
+  }
+  bolt.age += dt;
+  if (bolt.age > 0.6 && bird.y < BOLT_DEPTH - 6) end();
+  if (bolt.age > 0.85) bolt = null;
 }
 
 // 새와 건물이 닿았는지: 지붕 모양을 따라 판정
@@ -287,6 +318,7 @@ function update(dt) {
   clouds = clouds.filter(c => c.x + c.w > -50);
   fillBuildings();
   updateFlyer(dt);
+  updateBolt(dt);
   if (flyer && flyer.type === 'plane' && hit(flyer.x, 0, 94, 58)) end();
 }
 
@@ -382,7 +414,7 @@ function drawSanta(x, y) {
 }
 
 function drawWeather() {
-  const rain = amount('rain') + amount('rainNight'), snow = amount('snow');
+  const rain = amount('rain') + amount('rainNight') + amount('thunder'), snow = amount('snow');
   if (rain > 0) {
     ctx.globalAlpha = rain;
     ctx.strokeStyle = 'rgba(215,230,248,0.6)';
@@ -397,6 +429,41 @@ function drawWeather() {
     for (const d of flakes) ellipse(d.x, d.y, 2.8 * d.s, 2.8 * d.s);
   }
   ctx.globalAlpha = 1;
+}
+
+// 안개: 새 앞쪽은 보이고, 멀어질수록 가려짐
+function drawFog() {
+  const a = amount('fog');
+  if (a <= 0) return;
+  ctx.globalAlpha = a;
+  const g = ctx.createLinearGradient(bird.x + 90, 0, bird.x + 330, 0);
+  g.addColorStop(0, 'rgba(154,161,168,0.12)');
+  g.addColorStop(0.55, 'rgba(154,161,168,0.82)');
+  g.addColorStop(1, 'rgba(154,161,168,0.97)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  // 천천히 흘러가는 안개 덩어리
+  ctx.fillStyle = 'rgba(205,210,215,0.16)';
+  for (let i = 0; i < 6; i++) {
+    const x = W + 200 - ((clock * (30 + i * 9) + i * 260) % (W + 400));
+    ellipse(x, H * (0.2 + 0.13 * i), 190, 46);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawBolt() {
+  if (!bolt) return;
+  const strike = bolt.age > 0.6;
+  if (strike) {
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';   // 화면이 살짝 번쩍
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.strokeStyle = strike ? '#fef27f' : 'rgba(254,242,127,0.4)';
+  ctx.lineWidth = strike ? 6 : 2;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  bolt.points.forEach((p, n) => n ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+  ctx.stroke();
 }
 
 function drawBird() {
@@ -425,6 +492,8 @@ function draw() {
   if (flyer) (flyer.type === 'plane' ? drawPlane : drawSanta)(flyer.x, flyer.y);
   clouds.forEach(drawCloud);
   buildings.forEach(drawBuilding);
+  drawFog();
+  drawBolt();
   drawBird();
   drawWeather();
 
