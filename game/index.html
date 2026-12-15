@@ -35,6 +35,7 @@ const FADE_TIME = 3;          // 날씨가 바뀌는 데 걸리는 시간(초)
 const BEACON_HEIGHT = 300;     // 이보다 높은 건물에 빨간 불빛
 const SANTA_GAP = 10;        // 산타는 최소 이 시간(초)이 지나야 다시 나옴
 const SANTA_NIGHT_GAP = 7;   // 눈 오는 밤의 최소 시간
+const TOAST_TIME = 3.4;       // 업적 알림이 떠 있는 시간(초)
 const REPLAY_Y = 88;          // replay! 글자 위치 (게임 오버 글자 기준)
 
 const RARE = ['snow', 'snowNight', 'fog', 'fogNight', 'thunder'];   // 나머지는 커먼 날씨
@@ -341,7 +342,7 @@ function store() {
 function unlock(id) {
   if (save.got[id]) return;
   save.got[id] = true;
-  toasts.push({ name: ACHIEVEMENTS.find(a => a[0] === id)[1], t: 0 });
+  toasts.push({ id: id, name: ACHIEVEMENTS.find(a => a[0] === id)[1], t: 0 });
   store();
   if (ACHIEVEMENTS.every(a => a[0] === 'all' || save.got[a[0]])) unlock('all');
 }
@@ -735,14 +736,43 @@ function drawMenu() {
   text('back', H - 26, 20, '400', '#fff', STONE);
 }
 
-// 새로 달성한 업적을 잠깐 알려주기
-function drawToast(color) {
+// 새로 달성한 업적: 위에서 내려오는 알림창
+function drawToast() {
   const t = toasts[0];
   if (!t) return;
-  ctx.globalAlpha = Math.max(0, Math.min(1, t.t * 5, (2.5 - t.t) * 3));
-  text('업적 달성!', 100, 13, '400', color, STONE);
-  text(t.name, 124, 20, '400', color, STONE);
-  ctx.globalAlpha = 1;
+  // 살짝 튕기며 내려왔다가, 끝날 때 다시 올라감
+  const come = Math.min(1, t.t / 0.45) - 1, leave = Math.max(0, (t.t - (TOAST_TIME - 0.3)) / 0.3);
+  const show = (1 + 2.4 * come * come * come + 1.4 * come * come) * (1 - leave * leave);
+  ctx.font = '400 20px ' + STONE;
+  const w = Math.min(W - 24, Math.max(264, ctx.measureText(t.name).width + 104)), h = 68;
+  const x = (W - w) / 2, y = -h - 12 + (h + 26) * show;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(10,20,45,0.28)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  panel(x, y, w, h, h / 2, 0.96);
+  ctx.restore();
+
+  // 동그란 아이콘: 방금 얻은 새의 얼굴
+  const cx = x + 34, cy = y + h / 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 26, 0, 6.2832);
+  ctx.fillStyle = WEATHERS.clear.sky;
+  ctx.fill();
+  ctx.clip();
+  ctx.drawImage(thumb(t.id, false), 204, 36, 360, 360, cx - 26, cy - 26, 52, 52);
+  ctx.restore();
+
+  const mid = x + 68 + (w - 68 - 22) / 2;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#7b8296';
+  ctx.font = '400 12px ' + STONE;
+  ctx.fillText('업적 달성!', mid, y + 27);
+  ctx.fillStyle = '#232a3d';
+  ctx.font = '400 20px ' + STONE;
+  ctx.fillText(t.name, mid, y + 51, w - 92);
 }
 
 // 누른 곳이 무엇인지 (시작 화면의 업적 버튼, 메뉴의 카드와 back)
@@ -874,7 +904,7 @@ function updateFlyer(dt) {
 
 function update(dt) {
   clock += dt;
-  if (toasts.length && state !== 'menu' && (toasts[0].t += dt) > 2.5) toasts.shift();
+  if (toasts.length && state !== 'menu' && (toasts[0].t += dt) > TOAST_TIME) toasts.shift();
   mix = Math.min(1, mix + dt / FADE_TIME);
   for (const d of drops) {   // 비
     d.x -= 260 * d.s * dt; d.y += 900 * d.s * dt;
@@ -1222,7 +1252,7 @@ function draw() {
     text('replay!', H * 0.4 + REPLAY_Y, 18, '400', '#fff', STONE);
     ctx.globalAlpha = 1;
   }
-  drawToast(state === 'over' ? '#fff' : look.text);
+  drawToast();
 }
 
 let prev = performance.now();
