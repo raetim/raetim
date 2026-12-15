@@ -34,8 +34,8 @@ const BIRD_W = 60, BIRD_H = 34;  // 새의 충돌 판정 크기
 const BGM_VOLUME = 0.6;
 const FADE_TIME = 3;          // 날씨가 바뀌는 데 걸리는 시간(초)
 const BEACON_HEIGHT = 300;     // 이보다 높은 건물에 빨간 불빛
-const SANTA_EVERY = [3, 6];          // 눈 오는 날 산타가 나오는 간격(초)
-const SANTA_NIGHT_EVERY = [1.5, 3];  // 눈 오는 밤에는 더 자주
+const SANTA_RARE = 10;       // 산타가 뜸한 정도(평균 초, 클수록 드묾)
+const SANTA_NIGHT_RARE = 5;  // 눈 오는 밤은 조금 더 자주
 const PLANE_EVERY = [6, 11];  // 비행기가 나오는 간격(초)
 const REPLAY_Y = 88;          // replay! 글자 위치 (게임 오버 글자 기준)
 
@@ -99,7 +99,7 @@ function reset() {
   mix = 1;
   flyer = null;
   planeIn = rand(PLANE_EVERY[0], PLANE_EVERY[1]);
-  santaIn = 1;
+  santaIn = santaWait();
   bird = { x: Math.max(60, W * 0.18), y: H / 2 - 110, vy: 0 };
   buildings = [];
   clouds = [];
@@ -200,7 +200,7 @@ function changeWeather() {
   weather = others[Math.floor(rand(0, others.length))];
   bolt = null;
   boltIn = 2;
-  santaIn = 1;
+  santaIn = santaWait();
   mix = 0;   // 지나가던 비행기와 산타는 끝까지 지나감
 }
 
@@ -218,6 +218,12 @@ function color(key) {
 // 비, 눈이 얼마나 진하게 보이는지 (0 ~ 1)
 function amount(name) {
   return (weather === name ? mix : 0) + (oldWeather === name ? 1 - mix : 0);
+}
+
+// 다음 산타까지 기다리는 시간: 연달아 나올 수도, 한참 안 나올 수도 있게
+function santaWait() {
+  const mean = weather === 'snowNight' ? SANTA_NIGHT_RARE : SANTA_RARE;
+  return 1 - Math.log(1 - Math.random()) * mean;
 }
 
 function startMusic() {
@@ -314,8 +320,7 @@ function updateFlyer(dt) {
     santaIn -= dt;
     if (santaIn <= 0) {
       flyer = { type: 'santa', x: W + 100, y: rand(60, H * 0.3), speed: (W + 350) / 0.45 };
-      const every = weather === 'snowNight' ? SANTA_NIGHT_EVERY : SANTA_EVERY;
-      santaIn = rand(every[0], every[1]);
+      santaIn = santaWait();
     }
   }
 }
