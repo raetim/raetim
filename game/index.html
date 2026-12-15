@@ -9,6 +9,7 @@
   @font-face { font-family:'JejuStoneWall'; src:url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2210-EF@1.0/EF_jejudoldam.woff2') format('woff2'); font-display:swap; }
   html, body { margin:0; height:100%; overflow:hidden; background:#5c8dd3; }
   canvas { display:block; width:100vw; height:100vh; height:100dvh; touch-action:none; user-select:none; -webkit-user-select:none; }
+  html, body, canvas { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
 </style>
 </head>
 <body>
@@ -239,6 +240,7 @@ const bgmFile = fetch('bgm.wav')
   .catch(() => null);
 let audioCtx = null, gainNode = null, bgmBuffer = null, bgmSource = null;
 let bgmLoopEnd = 0, bgmWanted = false;
+let bgmClock = -1, bgmChecked = 0;
 
 // 파일 끝의 무음을 건너뛰고 반복하도록 마지막 소리 위치 찾기 (파일은 바꾸지 않음)
 function lastSound(buffer) {
@@ -265,17 +267,33 @@ function playMusic() {
 
 function startMusic() {
   bgmWanted = true;
+  // 알림, 전화, 다른 앱 때문에 오디오가 끊기거나 멈춰 있으면 새로 만들기
+  if (audioCtx) {
+    const now = performance.now();
+    const stuck = audioCtx.state === 'running' && now - bgmChecked > 500 && audioCtx.currentTime === bgmClock;
+    if (stuck || audioCtx.state === 'interrupted' || audioCtx.state === 'closed') {
+      audioCtx.close().catch(() => {});
+      audioCtx = bgmSource = null;
+    } else if (now - bgmChecked > 500) {
+      bgmClock = audioCtx.currentTime;
+      bgmChecked = now;
+    }
+  }
   if (!audioCtx) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     audioCtx = new Ctx();
     gainNode = audioCtx.createGain();
     gainNode.connect(audioCtx.destination);
-    bgmFile.then(data => data && audioCtx.decodeAudioData(data, buffer => {
-      bgmBuffer = buffer;
-      bgmLoopEnd = lastSound(buffer);
-      playMusic();
-    }, () => {}));
+    bgmClock = -1;
+    bgmChecked = performance.now();
+    if (!bgmBuffer) {
+      bgmFile.then(data => data && data.byteLength && audioCtx.decodeAudioData(data, buffer => {
+        bgmBuffer = buffer;
+        bgmLoopEnd = lastSound(buffer);
+        playMusic();
+      }, () => {}));
+    }
   }
   if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
   playMusic();
@@ -764,6 +782,12 @@ window.addEventListener('keydown', e => {
 });
 // 휴대폰은 손가락을 뗄 때 소리 재생이 허용되는 경우가 있어서 한 번 더 시도
 window.addEventListener('pointerup', () => { if (state === 'play') startMusic(); });
+for (const type of ['contextmenu', 'selectstart', 'dblclick']) {
+  document.addEventListener(type, e => e.preventDefault());
+}
+// 아이폰의 복사 말풍선, 돋보기 막기
+canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+window.addEventListener('touchend', () => { if (state === 'play') startMusic(); });
 window.addEventListener('resize', resize);
 resize();
 requestAnimationFrame(loop);
