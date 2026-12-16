@@ -345,21 +345,21 @@ body.in-content .game-banner{ display:flex; }
     display:flex;
     align-items:center;
     justify-content:center;
-    width:clamp(18px, 1.8vw, 26px);
-    background:rgba(255,255,255,0.28);
+    width:clamp(14px, 1.3vw, 19px);
+    background:#ffffff;
   }
 
 .game-banner-tab::before{
     content:'';
     border-style:solid;
-    border-width:6px 0 6px 9px;
-    border-color:transparent transparent transparent #ffffff;
+    border-width:5px 0 5px 7px;
+    border-color:transparent transparent transparent #000000;
   }
 
 @media (max-width:620px){
     .game-banner-body{ width:160px; padding:0.4rem 0.6rem 0.4rem 0.85rem; border-width:2px; }
     .game-banner-text{ font-size:1.05rem; }
     .game-banner-bird{ width:50px; }
-    .game-banner-tab{ width:16px; }
-    .game-banner-tab::before{ border-width:5px 0 5px 8px; }
+    .game-banner-tab{ width:13px; }
+    .game-banner-tab::before{ border-width:4px 0 4px 6px; }
   }
