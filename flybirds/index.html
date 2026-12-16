@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>날아라 새야</title>
+<title>날아라, 새야!</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
   @font-face { font-family:'JejuStoneWall'; src:url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2210-EF@1.0/EF_jejudoldam.woff2') format('woff2'); font-display:swap; }
@@ -18,7 +18,7 @@
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="날아라 새야 게임"></canvas>
+<canvas id="game" aria-label="날아라, 새야! 게임"></canvas>
 <div id="entry"><input id="entryName" maxlength="8" placeholder="한글, 영문, 숫자 2~8자" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="entryGo">입력</button></div>
 </div>
 <!-- 배경음악: 이 폴더(flybirds)의 bgm.wav (없으면 bgm.mp3) 를 재생해요 -->
@@ -27,7 +27,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const FONT = 'Pretendard, sans-serif';
 const STONE = 'JejuStoneWall, Pretendard, sans-serif';   // 돌담체
-if (document.fonts) document.fonts.load('52px JejuStoneWall', '날아라 새야 GAME OVER score replay! press to start! back 업적 달성 0123456789').catch(() => {});
+if (document.fonts) document.fonts.load('52px JejuStoneWall', '날아라, 새야! GAME OVER score replay! press to start! back 업적 달성 0123456789').catch(() => {});
 
 // 조절용 값
 const GRAVITY = 1500;        // 떨어지는 힘
@@ -1484,7 +1484,7 @@ function draw() {
 
   if (state === 'ready') {
     ctx.textBaseline = 'middle';          // 제목을 화면 정가운데에
-    text('날아라 새야', H / 2, 52, '400', look.text, STONE);
+    text('날아라, 새야!', H / 2, 52, '400', look.text, STONE);
     ctx.globalAlpha = 0.6;
     text('press to start!', H / 2 + 62, 18, '400', look.text, STONE);
     ctx.globalAlpha = 1;
