@@ -346,14 +346,14 @@ body.in-content .game-banner{ display:flex; }
     align-items:center;
     justify-content:center;
     width:clamp(14px, 1.3vw, 19px);
-    background:#ffffff;
+    background:#e7eff9;
   }
 
 .game-banner-tab::before{
     content:'';
-    border-style:solid;
-    border-width:5px 0 5px 7px;
-    border-color:transparent transparent transparent #000000;
+    width:9px;
+    height:34px;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 34'%3E%3Cpolyline points='1.5,1.5 7.5,17 1.5,32.5' fill='none' stroke='%231f2a44' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% 100% no-repeat;
   }
 
 @media (max-width:620px){
@@ -361,5 +361,5 @@ body.in-content .game-banner{ display:flex; }
     .game-banner-text{ font-size:1.05rem; }
     .game-banner-bird{ width:50px; }
     .game-banner-tab{ width:13px; }
-    .game-banner-tab::before{ border-width:4px 0 4px 6px; }
+    .game-banner-tab::before{ width:8px; height:28px; }
   }
