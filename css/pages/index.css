@@ -299,29 +299,32 @@ body[data-intro].in-content .scroll-wrap{ transform:none; }
 
 
 /* ------------------------------------------------------------
-   게임 배너 (오른쪽 아래 고정): 하늘색 바탕, 왼쪽 글씨, 오른쪽 새
+   게임 배너 (오른쪽 아래 고정): 메인 파란색 바탕, 왼쪽 흰 글씨, 오른쪽 새, 맨 오른쪽에 화살표 탭
+   첫 이미지 화면에서는 숨기고, 메인 화면으로 넘어가면 보임
 ------------------------------------------------------------ */
 .game-banner{
     position:fixed;
-    right:clamp(14px, 2.2vw, 30px);
-    bottom:clamp(14px, 2.6vw, 30px);
+    right:0;
+    bottom:clamp(18px, 3vw, 36px);
     z-index:45;
+    display:none;
+    align-items:stretch;
+    color:#ffffff;
+  }
+
+body.in-content .game-banner{ display:flex; }
+
+.game-banner-body{
     display:flex;
     align-items:center;
     justify-content:space-between;
-    gap:0.4rem;
-    width:clamp(190px, 17vw, 250px);
+    gap:0.5rem;
     box-sizing:border-box;
+    width:clamp(190px, 17vw, 250px);
     padding:0.55rem 0.9rem 0.55rem 1.2rem;
-    border:3px solid #ffffff;
-    border-radius:14px;
-    background:linear-gradient(180deg, #8fcdf7 0%, #c6e6fb 100%);
-    box-shadow:0 6px 18px rgba(20,50,100,0.28);
-    color:#2c5c94;
-    transition:transform .25s ease, box-shadow .25s ease;
+    background:#5c93d8;
+    border:3px solid rgba(255,255,255,0.85);
   }
-
-.game-banner:hover{ transform:translateY(-4px); box-shadow:0 10px 22px rgba(20,50,100,0.34); }
 
 .game-banner-text{
     font-family:'JejuStoneWall', serif;
@@ -335,16 +338,28 @@ body[data-intro].in-content .scroll-wrap{ transform:none; }
     width:clamp(60px, 5.6vw, 84px);
     height:auto;
     flex:0 0 auto;
-    animation:birdBob 2.4s ease-in-out infinite;
+    display:block;
   }
 
-@keyframes birdBob{
-    0%, 100%{ transform:translateY(2px) rotate(-3deg); }
-    50%{ transform:translateY(-5px) rotate(2deg); }
+.game-banner-tab{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    width:clamp(18px, 1.8vw, 26px);
+    background:rgba(255,255,255,0.28);
+  }
+
+.game-banner-tab::before{
+    content:'';
+    border-style:solid;
+    border-width:6px 0 6px 9px;
+    border-color:transparent transparent transparent #ffffff;
   }
 
 @media (max-width:620px){
-    .game-banner{ width:168px; padding:0.4rem 0.7rem 0.4rem 0.95rem; border-width:2px; border-radius:12px; }
+    .game-banner-body{ width:160px; padding:0.4rem 0.6rem 0.4rem 0.85rem; border-width:2px; }
     .game-banner-text{ font-size:1.05rem; }
-    .game-banner-bird{ width:54px; }
+    .game-banner-bird{ width:50px; }
+    .game-banner-tab{ width:16px; }
+    .game-banner-tab::before{ border-width:5px 0 5px 8px; }
   }
