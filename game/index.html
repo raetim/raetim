@@ -87,7 +87,7 @@ const birdIdle = load('bird1.png');
 const birdFlap = load('bird2.png');
 
 // 아이패드 분할 화면처럼 resize 알림 없이 크기가 바뀌는 경우도 잡으려고 매 프레임 비교해요
-let sizeKey = '';
+let sizeKey = '', tf = 1;
 const currentSize = () => canvas.clientWidth + 'x' + canvas.clientHeight + '@' + (window.devicePixelRatio || 1);
 
 function resize() {
@@ -97,7 +97,8 @@ function resize() {
   canvas.width = cw * dpr; canvas.height = ch * dpr;
   k = Math.min(ch / 720, cw / 480);
   W = cw / k; H = ch / k;
-  ctx.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
+  tf = dpr * k;
+  ctx.setTransform(tf, 0, 0, tf, 0, 0);
   const menu = state === 'menu';
   reset();
   if (menu) state = 'menu';
@@ -220,7 +221,7 @@ function changeWeather() {
   const others = Object.keys(WEATHERS).filter(name => name !== weather && RARE.includes(name) === rare);
   oldWeather = weather;
   weather = others[Math.floor(rand(0, others.length))];
-  bolt = null;
+  if (bolt && bolt.age < 0) bolt = null;   // 이미 날아가는 번개는 끝까지 내려가요
   boltIn = 2;
   mix = 0;   // 지나가던 비행기와 산타는 끝까지 지나감
 }
@@ -1466,6 +1467,9 @@ function loop(now) {
   const dt = Math.max(0, Math.min(0.033, (now - prev) / 1000));
   prev = now;
   if (currentSize() !== sizeKey) resize();
+  // 사파리가 메모리를 정리하면서 캔버스 설정이 초기화되는 경우가 있어서 매 프레임 다시 맞춰요
+  ctx.setTransform(tf, 0, 0, tf, 0, 0);
+  ctx.globalAlpha = 1;
   update(dt);
   draw();
   requestAnimationFrame(loop);
