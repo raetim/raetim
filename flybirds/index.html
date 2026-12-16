@@ -1,0 +1,1578 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>날아라 새야</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  @font-face { font-family:'JejuStoneWall'; src:url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2210-EF@1.0/EF_jejudoldam.woff2') format('woff2'); font-display:swap; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#5c8dd3; }
+  canvas { display:block; width:100vw; height:100vh; height:100dvh; touch-action:none; user-select:none; -webkit-user-select:none; }
+  #entry { position:fixed; display:none; gap:8px; z-index:5; color:#fff; }
+  #entry input, #entry button { border:0; background:none; color:#fff; font-size:16px; outline:none; padding:0; min-width:0; }
+  #entry input { flex:1; text-align:center; user-select:text; -webkit-user-select:text; }
+  #entry input::placeholder { color:rgba(255,255,255,.65); font-family:Pretendard, sans-serif; font-size:11px; }
+  #entry button { cursor:pointer; white-space:nowrap; }
+  html, body, canvas { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="날아라 새야 게임"></canvas>
+<div id="entry"><input id="entryName" maxlength="8" placeholder="한글, 영문, 숫자 2~8자" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="entryGo">입력</button></div>
+</div>
+<!-- 배경음악: 이 폴더(flybirds)의 bgm.wav (없으면 bgm.mp3) 를 재생해요 -->
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const FONT = 'Pretendard, sans-serif';
+const STONE = 'JejuStoneWall, Pretendard, sans-serif';   // 돌담체
+if (document.fonts) document.fonts.load('52px JejuStoneWall', '날아라 새야 GAME OVER score replay! press to start! back 업적 달성 0123456789').catch(() => {});
+
+// 조절용 값
+const GRAVITY = 1500;        // 떨어지는 힘
+const FLAP = 440;            // 날갯짓 힘
+const START_SPEED = 240;     // 처음 속도
+const MAX_SPEED = 620;       // 최고 속도
+const SPEED_PER_POINT = 1.4; // 1점마다 아주 조금씩 더해지는 속도
+const WEATHER_EVERY = 50;    // 날씨가 바뀌는 점수 간격
+const BIRD_W = 60, BIRD_H = 34;  // 새의 충돌 판정 크기
+const BGM_VOLUME = 0.2;       // 배경음악 크기 (0 ~ 1)
+const FADE_TIME = 3;          // 날씨가 바뀌는 데 걸리는 시간(초)
+const BEACON_HEIGHT = 300;     // 이보다 높은 건물에 빨간 불빛
+const SANTA_GAP = 10;        // 산타는 최소 이 시간(초)이 지나야 다시 나옴
+const SANTA_NIGHT_GAP = 7;   // 눈 오는 밤의 최소 시간
+const TOAST_TIME = 3.4;       // 업적 알림이 떠 있는 시간(초)
+const RANK_URL = 'https://script.google.com/macros/s/AKfycbxXSGY9NjjquxgjwpavE48fxdEW6gObLQ10V3otRblKyrf3TcIJKeeTab2xU4Nt1W9P/exec';
+const REPLAY_Y = 88;          // replay! 글자 위치 (게임 오버 글자 기준)
+
+const RARE = ['snow', 'snowNight', 'fog', 'fogNight', 'thunder'];   // 나머지는 커먼 날씨
+const RARE_CHANCE = 0.5;                   // 날씨가 바뀔 때 레어가 나올 확률 (확인용 50%, 원래 0.2)
+const BOLT_TIME = 1.3;                     // 번개가 새까지 날아오는 시간(초)
+const FLASH_REACH = 0.24;                  // 반짝임이 내려오는 범위 (화면 높이 비율)
+const FLASH_TIME = 0.35;                   // 번개가 나오기 전 반짝이는 시간
+const BOLT_DROP = 240;                     // 그동안 내려오는 높이 (대각선 기울기)
+
+const WEATHERS = {
+  clear: { sky:'#5c8dd3', window:'#bdb9b7', cloud:'#eae5e2', text:'#ffffff' },
+  night: { sky:'#18212d', window:'#fef27f', cloud:'#364253', text:'#ffffff' },
+  rain:  { sky:'#737e8b', window:'#bdb9b7', cloud:'#56606c', text:'#ffffff' },
+  rainNight: { sky:'#121924', window:'#fef27f', cloud:'#2a3341', text:'#ffffff' },
+  fog:     { sky:'#dfe3e6', window:'#bdb9b7', cloud:'#b4bac1', text:'#33363b' },
+  fogNight: { sky:'#252b37', window:'#fef27f', cloud:'#59616e', text:'#ffffff' },
+  thunder: { sky:'#232733', window:'#fef27f', cloud:'#3d4351', text:'#ffffff' },
+  snowNight: { sky:'#1f2a3d', window:'#fef27f', cloud:'#5b6678', text:'#ffffff' },
+  snow:  { sky:'#d0d0d0', window:'#bdb9b7', cloud:'#a6abb3', text:'#33363b' }
+};
+
+let W, H, k;
+let state = 'ready';         // ready, menu, play, over
+let bolt = null, boltIn = 3;
+let umbrella = true, puffs = [], popAt = -9;   // 우산은 번개 한 번을 막아주고 이번 판에서는 사라져요
+let speed = START_SPEED;
+let replayHover = false, replayHeld = false;
+let bird, buildings, clouds, drops, flakes, flyer, planeIn, santaIn;
+let oldWeather = 'clear', mix = 1;   // mix: 0 이면 이전 날씨, 1 이면 새 날씨
+let score, weather, overAt, flapUntil = 0, nextCloudIn, clock = 0;
+let best = 0;
+try { best = Number(localStorage.getItem('saeya-best')) || 0; } catch (e) {}
+
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function load(src) {
+  const img = new Image();
+  img.src = src;
+  return img;
+}
+const birdIdle = load('bird1.png');
+const birdFlap = load('bird2.png');
+
+// 아이패드 분할 화면처럼 resize 알림 없이 크기가 바뀌는 경우도 잡으려고 매 프레임 비교해요
+let sizeKey = '', tf = 1;
+const currentSize = () => canvas.clientWidth + 'x' + canvas.clientHeight + '@' + (window.devicePixelRatio || 1);
+
+function resize() {
+  const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  // 큰 화면(아이패드, 컴퓨터)에서 픽셀이 너무 많아 버벅이지 않게 상한을 둬요
+  const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(2600000 / Math.max(1, cw * ch)));
+  sizeKey = currentSize();
+  canvas.width = cw * dpr; canvas.height = ch * dpr;
+  k = Math.min(ch / 720, cw / 480);
+  W = cw / k; H = ch / k;
+  tf = dpr * k;
+  ctx.setTransform(tf, 0, 0, tf, 0, 0);
+  const menu = state === 'menu';
+  reset();
+  if (menu) state = 'menu';
+}
+
+function reset() {
+  state = 'ready';
+  speed = START_SPEED;
+  bolt = null;
+  umbrella = true;
+  puffs = [];
+  boltIn = 2;
+  replayHover = replayHeld = false;
+  hideEntry();
+  if (!rankToken) getToken();   // 게임 오버 전에 미리 받아둬야 짧은 판에서도 이름을 적을 수 있어요
+  canvas.style.cursor = '';
+  score = 0;
+  fogScore = songTime = 0;
+  // 확인용: 주소 끝에 ?weather=fog 처럼 붙이면 그 날씨로 시작 (평소에는 맑은 날)
+  const test = new URLSearchParams(location.search).get('weather');
+  weather = WEATHERS[test] ? test : 'clear';
+  oldWeather = weather;
+  mix = 1;
+  flyer = null;
+  planeIn = rand(4, 9);
+  santaIn = rand(2, 9);
+  bird = { x: Math.max(60, W * 0.18), y: H / 2 - 110, vy: 0 };
+  buildings = [];
+  clouds = [];
+  nextCloudIn = rand(100, 500);
+  drops = Array.from({ length: Math.round(W * H / 6000) }, () => ({ x: rand(0, W), y: rand(0, H), s: rand(0.6, 1.4) }));
+  flakes = Array.from({ length: Math.round(W * H / 6000) }, () => ({ x: rand(0, W), y: rand(0, H), s: rand(0.6, 1.4) }));
+  fillBuildings();
+}
+
+// 건물은 매번 새로 만들어요: 폭, 높이, 지붕 모양, 창문이 모두 랜덤
+function addBuilding() {
+  const last = buildings[buildings.length - 1];
+  // 높이는 앞 건물과 상관없이 랜덤: 낮은 건물부터 아주 높은 건물까지
+  const tallest = Math.min(460, H * 0.62);
+  const dice = Math.random();
+  const h = dice < 0.3 ? rand(60, 150) : dice < 0.7 ? rand(150, 300) : rand(300, tallest);
+  const w = rand(50, 150);
+  // 간격: 어쩔 때는 다닥다닥, 어쩔 때는 듬성듬성
+  const gap = Math.random() < 0.55 ? rand(-4, 8) : rand(50, 280);
+  const x = last ? last.x + last.w + gap : bird.x + 420;
+
+  // 지붕: 1~3칸으로 나누고 한 칸은 가장 높게, 나머지는 낮게
+  const count = w < 75 ? 1 : 1 + Math.floor(rand(0, w < 105 ? 2 : 3));
+  const tall = Math.floor(rand(0, count));
+  const parts = [];
+  for (let n = 0; n < count; n++) {
+    parts.push({ x0: w * n / count, x1: w * (n + 1) / count, h: n === tall ? h : h * rand(0.35, 0.85) });
+  }
+
+  // 손그림처럼 살짝 삐뚤한 외곽선
+  const j = () => rand(-2.5, 2.5);
+  const outline = [[rand(-1, 4), 0]];
+  for (const p of parts) outline.push([p.x0 + j(), p.h + j()], [p.x1 + j(), p.h + j()]);
+  outline.push([w + rand(-4, 1), 0]);
+
+  const windows = [];
+  for (const p of parts) {
+    const cols = Math.max(1, Math.floor((p.x1 - p.x0 - 8) / 17));
+    const left = p.x0 + (p.x1 - p.x0 - cols * 17) / 2 + 3;
+    let row = p.h - 14;
+    if (Math.random() < 0.15) {            // 가끔 긴 창문
+      windows.push(quad(left, row, cols * 17 - 6, 11));
+      row -= 24;
+    }
+    for (; row > 30; row -= 30) {
+      for (let c = 0; c < cols; c++) {
+        if (Math.random() < (row > p.h - 40 ? 0.85 : 0.45)) windows.push(quad(left + c * 17, row, 10, 19));
+      }
+    }
+  }
+  buildings.push({ x: x, w: w, h: h, parts: parts, outline: outline, windows: windows, passed: false, blink: rand(0, 6.3) });
+}
+
+// 창문 하나 (모서리를 조금씩 흔들기). y 는 바닥에서부터의 높이
+function quad(x, y, w, h) {
+  const j = () => rand(-1.2, 1.2);
+  return [[x + j(), y + j()], [x + w + j(), y + j()], [x + w + j(), y - h + j()], [x + j(), y - h + j()]];
+}
+
+const CLOUD_SHAPES = [
+  // 봉우리 둘
+  [[.04,.95],[0,.7],[.1,.52],[.22,.5],[.27,.2],[.42,.03],[.6,.08],[.68,.34],[.82,.3],[.94,.48],[1,.74],[.95,.95],[.7,1],[.4,.96]],
+  // 몽글몽글 봉우리 셋
+  [[.05,.96],[0,.72],[.07,.55],[.18,.52],[.2,.34],[.3,.24],[.39,.36],[.42,.12],[.52,0],[.63,.1],[.66,.34],[.76,.24],[.86,.32],[.88,.52],[.97,.58],[1,.8],[.93,.97],[.5,1]],
+  // 길고 납작한 구름
+  [[.03,.92],[0,.68],[.12,.56],[.2,.36],[.34,.34],[.42,.55],[.55,.42],[.68,.22],[.8,.28],[.84,.52],[.97,.62],[1,.82],[.92,.96],[.6,.9],[.3,.98]],
+  // 통통하게 하나로 솟은 구름
+  [[.12,.96],[0,.74],[.06,.5],[.2,.46],[.22,.2],[.36,.04],[.56,0],[.72,.12],[.78,.4],[.93,.46],[1,.7],[.88,.97],[.5,.93]],
+  // 한쪽으로 꼬리가 늘어진 구름
+  [[0,.86],[.16,.72],[.3,.7],[.34,.42],[.46,.3],[.56,.36],[.64,.08],[.8,.04],[.9,.2],[.9,.42],[1,.56],[.98,.86],[.82,1],[.5,.94],[.22,.98]]
+];
+
+function addCloud() {
+  const w = rand(80, 190), h = w * rand(0.38, 0.52), x = W + 20;
+  let roof = H;
+  for (const b of buildings) {
+    if (b.x < x + w + 160 && b.x + b.w > x - 160) roof = Math.min(roof, H - b.h);
+  }
+  const lowest = Math.min(H / 28, roof - 150 - h);
+  if (lowest < 8) return;   // 틈이 없으면 구름을 만들지 않음
+  // 여러 모양 중 하나를 골라 좌우를 뒤집거나 점을 흔들기
+  const shape = CLOUD_SHAPES[Math.floor(rand(0, CLOUD_SHAPES.length))];
+  const flip = Math.random() < 0.5;
+  const j = () => rand(-0.025, 0.025);
+  const points = shape.map(p => [((flip ? 1 - p[0] : p[0]) + j()) * w, (p[1] + j() * 2) * h]);
+  clouds.push({ x: x, y: rand(8, lowest), w: w, h: h, points: points });
+}
+
+function fillBuildings() {
+  while (!buildings.length || buildings[buildings.length - 1].x < W + 300) addBuilding();
+}
+
+function changeWeather() {
+  // 먼저 커먼/레어를 정하고, 직전 날씨를 뺀 목록에서 고르기
+  const rare = Math.random() < RARE_CHANCE;
+  const others = Object.keys(WEATHERS).filter(name => name !== weather && RARE.includes(name) === rare);
+  oldWeather = weather;
+  weather = others[Math.floor(rand(0, others.length))];
+  if (bolt && bolt.age < 0) bolt = null;   // 이미 날아가는 번개는 끝까지 내려가요
+  boltIn = 2;
+  mix = 0;   // 지나가던 비행기와 산타는 끝까지 지나감
+}
+
+// 이전 날씨 색과 새 날씨 색을 섞기
+function color(key) {
+  const a = WEATHERS[oldWeather][key], b = WEATHERS[weather][key];
+  const t = mix * mix * (3 - 2 * mix);
+  const part = i => {
+    const from = parseInt(a.substr(i, 2), 16), to = parseInt(b.substr(i, 2), 16);
+    return Math.round(from + (to - from) * t);
+  };
+  return 'rgb(' + part(1) + ',' + part(3) + ',' + part(5) + ')';
+}
+
+// 비, 눈이 얼마나 진하게 보이는지 (0 ~ 1)
+function amount(name) {
+  return (weather === name ? mix : 0) + (oldWeather === name ? 1 - mix : 0);
+}
+
+// 다음 산타까지: 최소 시간은 꼭 지키고, 그 뒤로는 언제 올지 모르게
+function santaWait() {
+  const night = weather === 'snowNight';
+  return (night ? SANTA_NIGHT_GAP : SANTA_GAP) - Math.log(1 - Math.random()) * (night ? 4 : 6);
+}
+
+// 다음 비행기까지: 가끔은 연달아, 대부분은 불규칙한 간격으로
+function planeWait() {
+  return Math.random() < 0.25 ? rand(0.1, 0.8) : rand(3, 12);
+}
+
+// 배경음악: Web Audio 로 재생해야 끊김 없이 반복되고, 아이폰에서도 크기가 조절됨
+const bgmFile = fetch('bgm.wav')
+  .then(r => r.ok ? r : fetch('bgm.mp3'))
+  .then(r => r.ok ? r.arrayBuffer() : null)
+  .catch(() => null);
+let audioCtx = null, gainNode = null, bgmBuffer = null, bgmSource = null;
+let bgmLoopEnd = 0, bgmWanted = false;
+let bgmClock = -1, bgmChecked = 0;
+
+// 파일 끝의 무음을 건너뛰고 반복하도록 마지막 소리 위치 찾기 (파일은 바꾸지 않음)
+function lastSound(buffer) {
+  let last = 0;
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const data = buffer.getChannelData(c);
+    let i = data.length - 1;
+    while (i > last && Math.abs(data[i]) < 0.005) i--;
+    last = i;
+  }
+  return (last + 1) / buffer.sampleRate;
+}
+
+function playMusic() {
+  if (!bgmWanted || !bgmBuffer || bgmSource) return;
+  bgmSource = audioCtx.createBufferSource();
+  bgmSource.buffer = bgmBuffer;
+  bgmSource.loop = true;
+  bgmSource.loopEnd = bgmLoopEnd;
+  bgmSource.connect(gainNode);
+  gainNode.gain.value = BGM_VOLUME;
+  bgmSource.start();
+}
+
+function startMusic() {
+  bgmWanted = true;
+  // 알림, 전화, 다른 앱 때문에 오디오가 끊기거나 멈춰 있으면 새로 만들기
+  if (audioCtx) {
+    const now = performance.now();
+    const stuck = audioCtx.state === 'running' && now - bgmChecked > 500 && audioCtx.currentTime === bgmClock;
+    if (stuck || audioCtx.state === 'interrupted' || audioCtx.state === 'closed') {
+      audioCtx.close().catch(() => {});
+      audioCtx = bgmSource = null;
+    } else if (now - bgmChecked > 500) {
+      bgmClock = audioCtx.currentTime;
+      bgmChecked = now;
+    }
+  }
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    audioCtx = new Ctx();
+    gainNode = audioCtx.createGain();
+    gainNode.connect(audioCtx.destination);
+    bgmClock = -1;
+    bgmChecked = performance.now();
+    if (!bgmBuffer) {
+      bgmFile.then(data => data && data.byteLength && audioCtx.decodeAudioData(data, buffer => {
+        bgmBuffer = buffer;
+        bgmLoopEnd = lastSound(buffer);
+        playMusic();
+      }, () => {}));
+    }
+  }
+  if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+  playMusic();
+}
+
+// 게임 오버: 음악 바로 끊기
+function stopMusic() {
+  bgmWanted = false;
+  if (bgmSource) {
+    bgmSource.stop();
+    bgmSource = null;
+  }
+}
+
+// 업적: 이름, 설명(조건), 꾸미기 순서
+const ACHIEVEMENTS = [
+  ['first',   '그래, 새야!',             '건물 1개를 넘기'],
+  ['s100',    '엄마 금방 따라 갈게요',     '스코어 100점 달성'],
+  ['s200',    '아빠 금방 돌아 올게요',     '스코어 200점 달성'],
+  ['s300',    '언제까지 놀 거니?',         '스코어 300점 달성'],
+  ['s400',    '부모님, 저 자립하겠습니다',  '스코어 400점 달성'],
+  ['s500',    '라라라라 라라라 라라라',     '스코어 500점 달성'],
+  ['plane',   '새는 탑승할 수 없으세요',    '비행기와 1회 부딪히기'],
+  ['bolt1',   '비 오는 파리의 비행사',      '번개를 1회 피하기'],
+  ['bolt50',  '피뢰침',                  '번개를 50회 피하기'],
+  ['fog',     '저속 비행 필수 구간',       '안개 날씨에서 25점 달성'],
+  ['santa',   '진짜 산타예요?',           '산타클로스와 1회 부딪히기'],
+  ['santa50', '명예 루돌프',              '산타클로스를 50회 목격'],
+  ['weather', '기상 캐스터',              '모든 날씨를 목격'],
+  ['song',    '노래, 큐!',               'BGM 연속 10회 재생 성공'],
+  ['all',     '이제 누가 어린 새지?',       '모든 업적 달성']
+];
+let save = { got: {}, bolts: 0, santas: 0, seen: [], skin: 'first' };
+// 주소 끝에 ?reset 을 붙이면 업적만 초기화 (최고 점수는 그대로). 한 번 지우고 주소에서 ?reset 을 뺌
+if (new URLSearchParams(location.search).has('reset')) {
+  try { localStorage.removeItem('saeya-ach'); } catch (e) {}
+  history.replaceState(null, '', location.pathname);
+}
+try { Object.assign(save, JSON.parse(localStorage.getItem('saeya-ach'))); } catch (e) {}
+const toasts = [];           // 화면에 알려줄 새 업적
+let fogScore = 0, songTime = 0, pick = null;
+
+function store() {
+  try { localStorage.setItem('saeya-ach', JSON.stringify(save)); } catch (e) {}
+}
+
+function unlock(id) {
+  if (save.got[id]) return;
+  save.got[id] = true;
+  toasts.push({ id: id, name: ACHIEVEMENTS.find(a => a[0] === id)[1], t: 0 });
+  store();
+  if (ACHIEVEMENTS.every(a => a[0] === 'all' || save.got[a[0]])) unlock('all');
+}
+
+// 건물을 넘을 때마다 점수 업적 확인
+function checkScore() {
+  if (score >= 1) unlock('first');
+  for (const n of [100, 200, 300, 400, 500]) if (score >= n) unlock('s' + n);
+  if ((weather === 'fog' || weather === 'fogNight') && ++fogScore >= 25) unlock('fog');
+}
+
+// 플레이 중에 계속 확인하는 업적: 날씨, 노래, 산타, 번개
+function watch(dt) {
+  if (mix > 0.5 && !save.seen.includes(weather)) { save.seen.push(weather); store(); }
+  if (Object.keys(WEATHERS).every(n => save.seen.includes(n))) unlock('weather');
+  if (bgmSource) {
+    songTime += dt;
+    if (songTime >= bgmLoopEnd * 10) unlock('song');
+  }
+  if (flyer && flyer.type === 'santa' && !flyer.seen && flyer.x < W - 60) {
+    flyer.seen = true;
+    save.santas++;
+    store();
+    if (save.santas >= 50) unlock('santa50');
+  }
+  if (bolt && bolt.age > 0 && !bolt.dodged && bolt.x + 140 < bird.x) {
+    bolt.dodged = true;
+    save.bolts++;
+    store();
+    unlock('bolt1');
+    if (save.bolts >= 50) unlock('bolt50');
+  }
+}
+
+// ---- 새 꾸미기 (새 그림 156x94 좌표에 그려요) ----
+let G = ctx;
+function path(p) { G.beginPath(); p.forEach((q, i) => i ? G.lineTo(q[0], q[1]) : G.moveTo(q[0], q[1])); }
+function ink(w, c) { G.strokeStyle = c || '#222'; G.lineWidth = w; G.lineCap = 'round'; G.lineJoin = 'round'; G.stroke(); }
+// 꼭짓점을 둥글게 깎은 모양. r 이 크면 전체가 부드러운 곡선
+function soft(p, r) {
+  G.beginPath();
+  p.forEach((c, i) => {
+    const toward = q => {
+      const d = Math.hypot(q[0] - c[0], q[1] - c[1]) || 1, t = Math.min(r, d / 2) / d;
+      return [c[0] + (q[0] - c[0]) * t, c[1] + (q[1] - c[1]) * t];
+    };
+    const a = toward(p[(i + p.length - 1) % p.length]), b = toward(p[(i + 1) % p.length]);
+    if (i) G.lineTo(...a); else G.moveTo(...a);
+    G.quadraticCurveTo(...c, ...b);
+  });
+  G.closePath();
+}
+function P(p, f, r) { soft(p, r || 4); G.fillStyle = f; G.fill(); ink(1.9); }
+function L(p, w, c) { path(p); ink(w || 1.9, c); }
+function circle(x, y, r, f) { G.beginPath(); G.arc(x, y, r, 0, 6.2832); G.fillStyle = f; G.fill(); ink(1.9); }
+function blob(x, y, r, f) { circle(x, y, r, f); }
+function ring(x, y, n, out, inn, sy, start, f) {
+  const p = [];
+  for (let i = 0; i < n; i++) {
+    const a = i / n * 6.283 + start, r = i % 2 ? inn : out;
+    p.push([x + Math.cos(a) * r, y + Math.sin(a) * r * sy]);
+  }
+  P(p, f, 99);
+}
+// 무늬는 모양 안에만 넣고, 외곽선은 맨 위에 다시 그리기
+function patterned(p, f, deco, r) {
+  P(p, f, r);
+  G.save();
+  soft(p, r || 4);
+  G.clip();
+  deco();
+  G.restore();
+  soft(p, r || 4);
+  ink(1.9);
+}
+// 색 있는 끈 여러 개: 외곽선을 한꺼번에 먼저 깔아서 겹친 곳에 선이 생기지 않게
+function strands(list, w, f) {
+  for (const p of list) L(p, w + 3.2, '#222');
+  for (const p of list) L(p, w, f);
+}
+const RED = '#c8463f', YELLOW = '#f6d24a', WHITE = '#f6f4f2', BROWN = '#8a5a36';
+
+const SKINS = {
+  s100() {   // 유치원 모자
+    L([[117, 19], [121, 36], [128, 45]]);
+    P([[113, 17], [115, 6], [122, 1], [133, 1], [140, 7], [142, 17]], YELLOW, 9);
+    P([[105, 19], [115, 14], [141, 14], [152, 20], [141, 22], [116, 20]], YELLOW, 99);
+    blob(128, 0, 2.6, YELLOW);
+  },
+  s200() {   // 넥타이
+    P([[123, 45], [132, 46], [129, 52]], WHITE);
+    P([[136, 46], [145, 42], [142, 50]], WHITE);
+    P([[130, 47], [138, 46], [137, 53], [132, 54]], RED);
+    P([[132, 54], [137, 53], [143, 68], [136, 77], [130, 68]], RED);
+  },
+  s300() {   // 비행 고글: 윗부분이 평평하고 아래가 둥근 렌즈
+    // 머리를 감는 끈과 버클
+    strands([[[109, 27], [114, 24], [119, 23.5], [123, 25]]], 5.5, BROWN);
+    P([[112, 20.5], [117, 20], [117.5, 28], [112.5, 28.5]], '#d9b45a', 1.5);
+    // 코 위의 이음새와 반대쪽 렌즈
+    L([[144, 24.5], [149, 24.5]], 4.5, '#222');
+    P([[147, 21], [155, 22], [154.5, 30], [149, 34], [147, 31]], BROWN, 4);
+    P([[149, 24], [153, 24.5], [152.5, 29], [149.5, 31]], '#aee0f5', 3);
+    // 큰 렌즈
+    P([[122, 19], [145, 19], [147, 29], [140, 37], [129, 36], [122, 29]], BROWN, 7);
+    const glass = [[126, 22.5], [142, 22.5], [143, 28.5], [138, 33], [130.5, 32.5], [126, 28]];
+    soft(glass, 6);
+    G.fillStyle = '#eae5e2';                     // 렌즈 안으로 눈이 비치게
+    G.fill();
+    G.beginPath();
+    G.ellipse(135, 28, 1.7, 2.6, 0, 0, 6.2832);
+    G.fillStyle = '#111';
+    G.fill();
+    P(glass, 'rgba(130,205,245,.45)', 6);
+    L([[128.5, 27], [130, 24.8], [133, 24.3]], 2, '#fff');
+    L([[138, 31], [140, 29.2]], 1.6, '#fff');
+  },
+  s400() {   // 카네이션
+    P([[115, 54], [101, 55], [111, 63], [121, 58]], '#5f9e5a', 99);
+    P([[131, 57], [141, 62], [134, 68], [126, 60]], '#5f9e5a', 99);
+    ring(123, 52, 22, 10.5, 8.2, 0.9, 0, '#e0545c');
+    ring(123, 51, 14, 5.6, 3.6, 0.85, 0.2, '#ee7a80');
+  },
+  s500() {   // 고깔모자, 파티 피리, 8비트 선글라스
+    patterned([[112, 17], [124, -20], [139, 15]], '#7fb0e8', () => {
+      L([[108, 5], [142, -3]], 3.8, YELLOW);
+      L([[104, 13], [146, 5]], 3.8, RED);
+    });
+    blob(124, -22, 4, YELLOW);
+    // 파티 피리: 후, 후 불 때마다 길게 펴졌다가 도르르 말림
+    const t = clock % 1.7;
+    const puff = from => t > from && t < from + 0.6 ? Math.min(1, Math.sin((t - from) / 0.6 * Math.PI) * 1.5) : 0;
+    const open = Math.max(puff(0), puff(0.7));
+    const reach = 162 + 31 * open, r0 = 9 - 4.5 * open, turns = 9.4 - 5.4 * open;
+    const tube = [[150, 33], [reach, 33]];
+    for (let i = 1; i <= 36; i++) {
+      const u = i / 36, a = -1.5708 + u * turns, r = r0 * (1 - 0.7 * u);
+      tube.push([reach + Math.cos(a) * r, 33 - r0 - Math.sin(a) * r]);   // 위로 말림
+    }
+    L(tube, 7, '#222');
+    L(tube, 4.2, '#f08fb0');
+    G.save();
+    G.beginPath();
+    G.rect(154, 30.9, reach - 154, 4.2);
+    G.clip();
+    for (let x = 156; x < reach - 2; x += 9) L([[x, 30], [x + 3, 36]], 2.4, YELLOW);
+    G.restore();
+    P([[149, 30], [155, 30], [155, 36], [149, 36]], '#7fb0e8');
+    G.fillStyle = '#111';
+    for (const r of [[114, 23, 36, 3], [126, 26, 18, 3], [129, 29, 12, 3], [147, 26, 6, 3]]) G.fillRect(...r);
+    G.fillStyle = '#fff';
+    G.fillRect(129, 26, 3, 3);
+    G.fillRect(132, 29, 3, 3);
+  },
+  plane() {   // 반창고 하나
+    G.save();
+    G.translate(123, 17);
+    G.rotate(-0.55);
+    P([[-11, -4], [11, -4], [11, 4], [-11, 4]], '#e8b992');
+    P([[-4, -4], [4, -4], [4, 4], [-4, 4]], '#f6dcc2');
+    G.restore();
+  },
+  bolt1() {   // 무지개 우산 모자
+    L([[128, 17], [128, 0]], 2.6);
+    const cs = ['#e8605a', '#f3a04a', '#f6d24a', '#6fb46a', '#4a55b8', '#9a6fc4'];
+    const top = -22, low = 1;
+    cs.forEach((c, i) => {
+      const a = 99 + i * 58 / 6, b = 99 + (i + 1) * 58 / 6;
+      G.beginPath();
+      G.moveTo(128, top);
+      G.quadraticCurveTo(128 + (a - 128) * 0.95, top + 1, a, low);
+      G.quadraticCurveTo((a + b) / 2, low - 6, b, low);
+      G.quadraticCurveTo(128 + (b - 128) * 0.95, top + 1, 128, top);
+      G.closePath();
+      G.fillStyle = c;
+      G.fill();
+      ink(1.6);
+    });
+    L([[128, top], [128, top - 4]], 2.6);
+  },
+  bolt50() {   // 조이스틱 모양 피뢰침
+    P([[117, 17], [119, 11], [136, 11], [139, 17]], '#515151');
+    L([[128, 12], [125, -8]], 6.4, '#222');
+    L([[128, 12], [125, -8]], 3.2, '#c9cdd2');
+    blob(124, -14, 8, RED);
+    L([[120, -17], [123, -19]], 1.8, '#fff');
+  },
+  fog() {   // 손전등: 빛이 서서히 옅어지며 깜빡깜빡
+    const on = Math.max(0.12, Math.min(1, 0.65 + Math.sin(clock * 5) * 1.1));
+    const g = G.createLinearGradient(157, 0, 203, 0);
+    g.addColorStop(0, 'rgba(255,244,150,' + (0.95 * on).toFixed(3) + ')');
+    g.addColorStop(0.5, 'rgba(255,244,150,' + (0.5 * on).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(255,244,150,0)');
+    G.fillStyle = g;
+    path([[157, 28], [203, 9], [203, 56], [157, 36]]);
+    G.fill();
+    P([[140, 29], [151, 27], [157, 25], [158, 39], [151, 36], [140, 36]], '#515151');
+    L([[143, 30], [143, 35]], 1.4, '#999');
+  },
+  santa() {   // 산타 모자
+    P([[114, 17], [115, 9], [108, 10], [104, 17], [101, 13], [106, 3], [118, -3], [131, -1], [139, 7], [143, 18]], RED, 9);
+    P([[112, 15], [128, 11], [144, 17], [142, 23], [128, 18], [113, 22]], WHITE, 7);
+    blob(102, 16, 5, WHITE);
+  },
+  santa50() {   // 루돌프 머리띠와 코
+    strands([[[118, 16], [110, 3], [109, -12]], [[110, 3], [101, -1]],
+             [[133, 15], [139, 2], [137, -13]], [[139, 2], [148, -2]]], 3.6, BROWN);
+    strands([[[112, 20], [117, 16], [121, 14], [126, 13.5], [131, 14], [135, 15.5], [139, 18]]], 3.6, '#6b4a3a');
+    circle(153, 33, 10.2, '#e8453d');
+    L([[149.5, 28], [153, 26.3]], 2.6, '#fff');
+  },
+  weather() {   // 목도리: 도톰하게 두 겹 두르고 줄무늬와 술
+    const stripe = (p, lines) => {
+      patterned(p, RED, () => { for (const l of lines) L(l, 4, WHITE); });
+    };
+    // 뒤로 날리는 자락
+    for (const y of [39, 43, 47, 51]) L([[78, y], [69, y - 1]], 2.2, RED);
+    stripe([[114, 38], [101, 41], [89, 36], [77, 37], [77, 53], [90, 51], [102, 56], [117, 51]], [[[85, 30], [85, 60]], [[95, 30], [95, 60]]]);
+    // 아래로 늘어진 자락
+    for (const x of [123, 127, 131, 135]) L([[x, 73], [x - 1, 80]], 2.2, RED);
+    stripe([[123, 50], [137, 50], [137, 74], [121, 73]], [[[115, 62], [145, 63]], [[115, 69], [145, 70]]]);
+    // 목에 두른 부분
+    const wrap = (top, stripes) => {
+      const draw = () => {
+        G.beginPath();
+        G.moveTo(...top[0]);
+        G.quadraticCurveTo(...top[1], ...top[2]);
+        G.quadraticCurveTo(...top[3], ...top[4]);
+        G.quadraticCurveTo(...top[5], ...top[6]);
+        G.quadraticCurveTo(...top[7], ...top[0]);
+      };
+      draw();
+      G.fillStyle = RED;
+      G.fill();
+      G.save();
+      G.clip();
+      for (const l of stripes) L(l, 4, WHITE);
+      G.restore();
+      draw();
+      ink(1.9);
+    };
+    wrap([[104, 35], [122, 50], [144, 40], [152, 46], [143, 54], [120, 65], [103, 48], [98, 40]], [[[113, 35], [109, 62]], [[132, 40], [135, 62]]]);
+    wrap([[103, 29], [120, 43], [142, 36], [149, 40], [142, 47], [119, 55], [102, 40], [98, 32]], [[[118, 30], [114, 60]], [[136, 30], [139, 55]]]);
+  },
+  song() {   // 미러볼: 색이 계속 바뀌는 무지개빛이 새 위로 반짝반짝
+    const hue = (n, l, a) => 'hsla(' + Math.round((clock * 140 + n * 60) % 360) + ',95%,' + l + '%,' + a + ')';
+    const cx = 92, cy = -10;
+    for (let i = 0; i < 6; i++) {
+      const x = 20 + i * 27 + Math.sin(clock * 2 + i) * 9;
+      const a = 0.55 + 0.25 * Math.sin(clock * 7 + i * 2);
+      const g = G.createLinearGradient(cx, cy, x, 92);
+      g.addColorStop(0, hue(i, 65, a.toFixed(3)));
+      g.addColorStop(0.55, hue(i, 65, (a * 0.55).toFixed(3)));
+      g.addColorStop(1, hue(i, 65, 0));
+      G.fillStyle = g;
+      path([[cx, cy + 6], [x - 13, 92], [x + 13, 92]]);
+      G.fill();
+    }
+    L([[cx, -26], [cx, cy - 12]]);
+    circle(cx, cy, 13, '#cfd6de');
+    G.save();
+    G.beginPath();
+    G.arc(cx, cy, 13, 0, 6.2832);
+    G.clip();
+    const step = Math.floor(clock * 8);
+    for (let y = -4; y < 4; y++) for (let x = -4; x < 4; x++) if ((x + y) & 1) {
+      G.fillStyle = hue(x * 2 + y + step, 65, 1);
+      G.fillRect(cx + x * 5, cy + y * 5, 5, 5);
+    }
+    for (const d of [-5, 3]) {
+      L([[cx - 13, cy + d], [cx + 13, cy + d]], 0.9);
+      L([[cx + d, cy - 13], [cx + d, cy + 13]], 0.9);
+    }
+    G.restore();
+    G.beginPath();
+    G.arc(cx, cy, 13, 0, 6.2832);
+    ink(1.9);
+    [[35, 20], [70, 58], [104, 42], [58, 32], [150, 8], [22, 62], [128, 68], [46, 2]].forEach(([x, y], i) => {
+      const r = 7.5 * Math.max(0, Math.sin(clock * 6 + i * 1.7));
+      G.fillStyle = i % 3 ? hue(i, 70, 1) : '#fff';
+      path([[x, y - r], [x + r * .3, y - r * .3], [x + r, y], [x + r * .3, y + r * .3], [x, y + r],
+            [x - r * .3, y + r * .3], [x - r, y], [x - r * .3, y - r * .3]]);
+      G.fill();
+    });
+  },
+  all() {   // 노란 왕관, 럭셔리 선글라스, 금목걸이
+    P([[115, 17], [112, -3], [121, 6], [127, -8], [134, 6], [144, -1], [139, 18], [127, 15]], YELLOW);
+    blob(112, -4, 2, YELLOW);
+    blob(127, -9, 2, YELLOW);
+    blob(144, -2, 2, YELLOW);
+    const lens = [[121, 22], [139, 21], [143, 25], [139, 35], [126, 35], [121, 22]];
+    const side = [[143, 24], [150, 25], [148, 32], [142, 32], [143, 24]];
+    L([[111, 23], [122, 25]], 5.6, '#222');
+    for (const p of [side, lens]) { soft(p.slice(0, -1), 3); ink(5.4); }
+    L([[111, 23], [122, 25]], 2.6, '#e9b93c');
+    for (const p of [side, lens]) {
+      soft(p.slice(0, -1), 3);
+      G.fillStyle = '#221d26';
+      G.fill();
+      ink(2.2, '#e9b93c');
+    }
+    L([[127, 25], [132, 24]], 1.8, '#fff');
+    for (const p of [[108, 32], [111, 42], [117, 50], [125, 55], [133, 54], [140, 48], [143, 41]]) blob(p[0], p[1], 3.4, '#f2bf35');
+    blob(130, 63, 6.5, '#f2bf35');
+    L([[128, 61], [130, 60]], 1.8, '#fff');
+  }
+};
+
+// ---- 업적 메뉴 ----
+const thumbs = {};
+// 메뉴에 보여줄 작은 그림. 못 깬 업적은 실루엣
+function thumb(id, locked) {
+  const key = id + (locked ? '-x' : '');
+  const moving = !locked && (id === 'fog' || id === 'song' || id === 's500');
+  if (thumbs[key] && !moving) return thumbs[key];
+  const c = thumbs[key] || document.createElement('canvas');
+  c.width = 630; c.height = 402;           // 크기를 다시 넣으면 그림이 지워져요
+  const g = c.getContext('2d');
+  g.scale(3, 3);
+  g.translate(6, 44);
+  g.drawImage(birdIdle, 0, 0, 156, 94);
+  if (SKINS[id]) { G = g; SKINS[id](); G = ctx; }
+  if (locked) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#2b4468';
+    g.fillRect(0, 0, c.width, c.height);
+  }
+  if (birdIdle.complete && birdIdle.width) thumbs[key] = c;
+  return c;
+}
+
+// ---- 랭킹: 구글 시트(Apps Script)에 점수를 보내고 상위 10명을 받아와요
+let ranks = null, rankFailed = false, rankToken = null, badUntil = 0;
+const entry = document.getElementById('entry');
+const entryName = document.getElementById('entryName');
+const entryGo = document.getElementById('entryGo');
+entry.style.fontFamily = entryName.style.fontFamily = entryGo.style.fontFamily = STONE;
+let entryOn = false, entrySent = false;   // 이번 게임 오버에 이름 칸이 있는지 / 이미 보냈는지
+
+// 게임 오버 화면의 배치 (GAME OVER 글자 기준): 이름 칸, 랭킹 판, replay
+function overLayout() {
+  const top = entryOn ? 122 : 72;
+  const rows = 5;
+  const box = rows * 24 + 20, replay = top + box + 32;
+  // 글자 전체 덩어리가 화면 세로 가운데에 오도록 (맨 위 GAME OVER 에서 맨 아래 replay 까지)
+  return { top: top, rows: rows, box: box, replay: replay, base: H / 2 - (replay - 18) / 2 };
+}
+const replayY = () => state === 'over' ? overLayout().replay : REPLAY_Y;
+
+function getToken() {
+  rankToken = null;
+  fetch(RANK_URL + '?start=1&t=' + Date.now()).then(r => r.text()).then(t => { rankToken = t.trim(); }).catch(() => {});
+}
+
+function loadRanks() {
+  rankFailed = false;   // 이전에 받은 목록은 그대로 보여주고 뒤에서 새로 받아요
+  fetch(RANK_URL + '?t=' + Date.now()).then(r => r.json()).then(d => { ranks = d; }).catch(() => { if (!ranks) rankFailed = true; });
+}
+
+function hideEntry() { entry.style.display = 'none'; entryOn = entrySent = false; }
+
+function showEntry() {
+  try { entryName.value = localStorage.getItem('saeya-name') || ''; } catch (e) { entryName.value = ''; }
+  entryOn = true;
+  entrySent = false;
+  entry.style.left = ((W / 2 - 135) * k) + 'px';
+  entry.style.top = ((overLayout().base + 72) * k) + 'px';
+  entry.style.width = (270 * k) + 'px';
+  entry.style.height = (36 * k) + 'px';
+  entry.style.gap = (8 * k) + 'px';
+  entryName.style.fontSize = entryGo.style.fontSize = Math.max(16, 15 * k) + 'px';
+  entryGo.style.width = (72 * k) + 'px';
+  entry.style.display = 'flex';
+}
+
+function submitEntry() {
+  const name = entryName.value.trim();
+  if (!/^[가-힣A-Za-z0-9]{2,8}$/.test(name)) { badUntil = performance.now() + 700; return; }
+  if (!rankToken) { badUntil = performance.now() + 700; getToken(); return; }
+  try { localStorage.setItem('saeya-name', name); } catch (e) {}
+  const body = JSON.stringify({ name: name, score: score, token: rankToken });
+  rankToken = null;
+  fetch(RANK_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: body }).catch(() => {});
+  entry.style.display = 'none';
+  entrySent = true;
+  setTimeout(loadRanks, 4000);
+}
+entryGo.addEventListener('click', submitEntry);
+entryName.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') submitEntry(); });
+
+function menuLayout() {
+  const cols = W >= 900 ? 5 : 3, rows = Math.ceil(ACHIEVEMENTS.length / cols);
+  const w = Math.min(228, (W - 24) / cols), h = Math.min(186, (H - 130) / rows);
+  return { cols: cols, w: w, h: h, x: (W - w * cols) / 2, y: 70 + Math.max(0, (H - 130 - h * rows) / 2) };
+}
+
+// 외곽선 없이 둥근 반투명 판
+function panel(x, y, w, h, r, alpha) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(255,255,255,' + alpha + ')';
+  ctx.fill();
+}
+
+function drawMenu() {
+  ctx.fillStyle = WEATHERS.clear.sky;
+  ctx.fillRect(0, 0, W, H);
+  text('업적', 48, 30, '400', '#fff', STONE);
+  const m = menuLayout();
+  ACHIEVEMENTS.forEach(([id, name, desc], i) => {
+    const x = m.x + (i % m.cols) * m.w, y = m.y + Math.floor(i / m.cols) * m.h;
+    const got = !!save.got[id], on = got && save.skin === id;
+    panel(x + 4, y + 4, m.w - 8, m.h - 8, 18, on ? 0.3 : 0.07);   // 착용 중인 칸은 더 밝게
+    // 새 그림: 글 길이와 상관없이 모든 칸에서 같은 크기, 같은 위치
+    const area = m.h - 60;                                  // 아래 60은 글자 자리
+    const z = Math.min((m.w - 10) / 224, area / 110);
+    ctx.drawImage(thumb(id, !got), x + m.w / 2 - 94 * z, y + 6 + (area - 110 * z) / 2 - 14 * z, 210 * z, 134 * z);
+    // 이름은 가운데 칸에, 조건은 항상 맨 아래 한 줄에
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    // 이름은 항상 한 줄: 칸보다 길면 그 이름만 글자를 줄임
+    ctx.font = '400 14px ' + STONE;
+    const fit = Math.min(1, (m.w - 18) / ctx.measureText(name).width);
+    ctx.font = '400 ' + (14 * fit).toFixed(1) + 'px ' + STONE;
+    ctx.fillText(name, x + m.w / 2, y + m.h - 38);
+    ctx.globalAlpha = 0.7;
+    ctx.font = '500 9.5px ' + FONT;
+    ctx.fillText(desc, x + m.w / 2, y + m.h - 13, m.w - 16);
+    ctx.globalAlpha = 1;
+  });
+  text('back', H - 26, 20, '400', '#fff', STONE);
+}
+
+// 손으로 그린 듯 살짝 울퉁불퉁한 굵은 하얀 네모 (배경 없이 선만)
+function scribble(x, y, w, h, r, seed, color) {
+  const q = [], step = 9;
+  const line = (ax, ay, bx, by) => {
+    const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / step));
+    for (let t = 0; t < n; t++) q.push([ax + (bx - ax) * t / n, ay + (by - ay) * t / n]);
+  };
+  const arc = (cx, cy, a0) => { for (let t = 0; t < 4; t++) q.push([cx + Math.cos(a0 + t * Math.PI / 8) * r, cy + Math.sin(a0 + t * Math.PI / 8) * r]); };
+  line(x + r, y, x + w - r, y); arc(x + w - r, y + r, -Math.PI / 2);
+  line(x + w, y + r, x + w, y + h - r); arc(x + w - r, y + h - r, 0);
+  line(x + w - r, y + h, x + r, y + h); arc(x + r, y + h - r, Math.PI / 2);
+  line(x, y + h - r, x, y + r); arc(x + r, y + r, Math.PI);
+  const p = q.map((v, n) => [v[0] + Math.sin(n * 0.5 + seed) * 0.55, v[1] + Math.cos(n * 0.6 + seed * 1.7) * 0.55]);
+  ctx.save();
+  ctx.strokeStyle = color || '#fff';
+  ctx.lineWidth = 3;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.beginPath();
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const m0 = mid(p[p.length - 1], p[0]);
+  ctx.moveTo(m0[0], m0[1]);
+  p.forEach((v, n) => { const m = mid(v, p[(n + 1) % p.length]); ctx.quadraticCurveTo(v[0], v[1], m[0], m[1]); });
+  ctx.stroke();
+  ctx.restore();
+}
+
+// 랭킹 판: 굵은 선 네모 안에 순위, 이름, 점수
+function rankBox(x, y, w, rows, pitch) {
+  scribble(x, y, w, rows * pitch + 20, 14, 3);
+  ctx.fillStyle = '#fff';
+  ctx.font = '400 16px ' + STONE;
+  ctx.textBaseline = 'middle';
+  const list = ranks || [];
+  for (let i = 0; i < rows; i++) {
+    const cy = y + 10 + i * pitch + pitch / 2;
+    const r = list[i];
+    ctx.textAlign = 'left';
+    ctx.fillText(i + 1, x + 20, cy);
+    if (r) {
+      ctx.fillText(r.name, x + 56, cy, w - 130);
+      ctx.textAlign = 'right';
+      ctx.fillText(r.score, x + w - 20, cy);
+    } else if (i === 0 && !ranks) {
+      ctx.globalAlpha = 0.7;
+      ctx.fillText(rankFailed ? '불러오지 못했어요' : '...', x + 56, cy);
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.textBaseline = 'alphabetic';
+}
+
+let rankScroll = 0, rankDrag = null;
+function drawRank() {
+  ctx.fillStyle = WEATHERS.clear.sky;
+  ctx.fillRect(0, 0, W, H);
+  text('랭킹', 48, 30, '400', '#fff', STONE);
+  const w = Math.min(300, W - 40), x = (W - w) / 2, y = 84, h = H - y - 70, pitch = 30;
+  const list = ranks || [], n = Math.min(100, Math.max(10, list.length));
+  rankScroll = Math.max(0, Math.min(rankScroll, n * pitch + 20 - h));
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x + 3, y + 4, w - 6, h - 8);
+  ctx.clip();
+  ctx.fillStyle = '#fff';
+  ctx.font = '400 16px ' + STONE;
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < n; i++) {
+    const cy = y + 10 + i * pitch + pitch / 2 - rankScroll;
+    if (cy < y - pitch || cy > y + h + pitch) continue;
+    ctx.textAlign = 'left';
+    ctx.fillText(i + 1, x + 20, cy);
+    const r = list[i];
+    if (r) {
+      ctx.fillText(r.name, x + 66, cy, w - 140);
+      ctx.textAlign = 'right';
+      ctx.fillText(r.score, x + w - 20, cy);
+    } else if (i === 0 && !ranks) {
+      ctx.globalAlpha = 0.7;
+      ctx.fillText(rankFailed ? '불러오지 못했어요' : '...', x + 66, cy);
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.restore();
+  scribble(x, y, w, h, 14, 3);
+  text('back', H - 26, 20, '400', '#fff', STONE);
+}
+
+// 새로 달성한 업적: 위에서 내려오는 알림창
+function drawToast() {
+  const t = toasts[0];
+  if (!t) return;
+  // 살짝 튕기며 내려왔다가, 끝날 때 다시 올라감
+  const come = Math.min(1, t.t / 0.45) - 1, leave = Math.max(0, (t.t - (TOAST_TIME - 0.3)) / 0.3);
+  const show = (1 + 2.4 * come * come * come + 1.4 * come * come) * (1 - leave * leave);
+  // 새와 글자를 한 덩어리로 붙이고, 알림창 길이는 내용에 맞춤
+  const right = t.id === 's500' ? 198 : t.id === 'fog' ? 202 : 170;   // 옆으로 긴 꾸미기는 더 넓게
+  const birdW = (right + 2) * 0.45;
+  ctx.font = '400 20px ' + STONE;
+  const textW = Math.min(ctx.measureText(t.name).width, W - 24 - birdW - 50);
+  const w = 20 + birdW + 12 + textW + 28, h = 68;
+  const x = (W - w) / 2, y = -h - 12 + (h + 26) * show;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(10,20,45,0.28)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  panel(x, y, w, h, h / 2, 0.55);
+  ctx.restore();
+
+  ctx.drawImage(thumb(t.id, false), 12, 42, (right + 2) * 3, 336, x + 20, y + h / 2 - 25, birdW, 50.4);
+
+  const left = x + 20 + birdW + 12;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.font = '600 12px ' + FONT;
+  ctx.fillText('업적 달성!', left, y + 25);
+  ctx.fillStyle = '#fff';
+  ctx.font = '400 20px ' + STONE;
+  ctx.fillText(t.name, left, y + 47, textW);
+}
+
+// 누른 곳이 무엇인지 (시작 화면의 업적 버튼, 메뉴의 카드와 back)
+function spot(e) {
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
+  if (state === 'ready') {
+    if (Math.abs(y - (H / 2 + 118)) >= 24) return null;
+    if (Math.abs(x - (W / 2 - 56)) < 48) return 'open';
+    if (Math.abs(x - (W / 2 + 56)) < 48) return 'rank';
+    return null;
+  }
+  if (state === 'rank') return y > H - 56 && Math.abs(x - W / 2) < 70 ? 'back' : null;
+  if (state !== 'menu') return null;
+  if (y > H - 56 && Math.abs(x - W / 2) < 70) return 'back';
+  const m = menuLayout();
+  const col = Math.floor((x - m.x) / m.w), row = Math.floor((y - m.y) / m.h);
+  if (col < 0 || col >= m.cols || row < 0) return null;
+  const a = ACHIEVEMENTS[row * m.cols + col];
+  return a ? a[0] : null;
+}
+
+function choose(target) {
+  if (target === 'open') state = 'menu';
+  else if (target === 'rank') { state = 'rank'; rankScroll = 0; loadRanks(); }
+  else if (target === 'back') reset();
+  else if (save.got[target]) { save.skin = target; store(); }
+}
+
+function press() {
+  if (state === 'menu' || state === 'rank') return;
+  if (state === 'over') {
+    if (performance.now() - overAt > 500) reset();
+    return;
+  }
+  if (state !== 'play') { hideEntry(); if (!rankToken) getToken(); }
+  state = 'play';
+  bird.vy = -FLAP;
+  flapUntil = performance.now() + 80;
+  startMusic();
+}
+
+// 우산이 퍽! 하고 터지는 연기
+function popUmbrella() {
+  const hx = bird.x + BIRD_W / 2 + 12, hy = bird.y + BIRD_H / 2 - 24;   // 새 머리 위, 우산이 있던 곳
+  popAt = performance.now();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + rand(-0.2, 0.2), v = rand(60, 150);
+    puffs.push({ x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: 0.5, r: rand(6, 12) });
+  }
+}
+function updatePuffs(dt) {
+  puffs.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; p.life -= dt; });
+  puffs = puffs.filter(p => p.life > 0);
+}
+function drawPuffs() {
+  puffs.forEach(p => {
+    ctx.globalAlpha = Math.max(0, p.life / 0.5) * 0.85;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * (1.3 - p.life), 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+}
+
+// 번개: 오른쪽 위에서 대각선으로 날아옴. 지금 새 높이를 노리니까 위나 아래로 피하기
+function updateBolt(dt) {
+  if (!bolt) {
+    if (weather !== 'thunder' || mix < 1) return;
+    boltIn -= dt;
+    if (boltIn <= 0) {
+      const aim = Math.max(40, Math.min(H * 0.55, bird.y + BIRD_H / 2));
+      const x = W + 20, y = aim - BOLT_DROP;
+      const vx = -(x - bird.x - BIRD_W / 2) / BOLT_TIME, vy = BOLT_DROP / BOLT_TIME;
+      // 날아가는 방향 뒤로 길게 뻗는 뾰족한 번개 모양
+      const len = Math.hypot(vx, vy), ux = -vx / len, uy = -vy / len;
+      const place = (u, v) => [ux * u - uy * v, uy * u + ux * v];
+      const jag = p => place(p[0] + (p[0] ? rand(-6, 6) : 0), p[1] + (p[0] ? rand(-4, 4) : 0));
+      const shape = [[0, 0], [52, -18], [48, -7], [94, -23], [90, -12], [132, -22],
+                     [82, 7], [88, -4], [42, 13], [47, 3]].map(jag);
+      bolt = { x: x, y: y, vx: vx, vy: vy, shape: shape, age: -FLASH_TIME };
+      boltIn = rand(1.8, 3.8);
+    }
+    return;
+  }
+  bolt.age += dt;
+  if (bolt.age < 0) return;   // 반짝이는 동안은 아직 번개가 나오기 전
+  bolt.x += bolt.vx * dt;
+  bolt.y += bolt.vy * dt;
+  if (touches(bolt.x, bolt.y, bolt.shape)) {
+    if (save.skin === 'bolt1' && umbrella) { umbrella = false; popUmbrella(); bolt = null; return; }   // 우산이 막아줘요
+    end();
+    return;
+  }
+  if (bolt.x < -340 || bolt.y > H + 340) bolt = null;
+}
+
+// 충돌 판정: 그림 모양이 실제로 닿았을 때만 (꼬리와 날개 끝은 제외)
+const BIRD_SHAPE = [[16, 12], [28, 8], [40, 4], [45, -3], [52, -5], [60, -1], [66, 5], [60, 10],
+                    [54, 18], [44, 27], [32, 30], [20, 24]];
+const BIRD_INSIDE = [[30, 17], [42, 14], [52, 6]];
+function inside(x, y, points) {
+  let yes = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i], b = points[j];
+    if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) yes = !yes;
+  }
+  return yes;
+}
+// (ox, oy) 위치에 그려진 모양과 새가 겹치는지. 새가 기울어진 만큼 판정도 함께 기울임
+function touches(ox, oy, points) {
+  const tilt = Math.max(-0.2, Math.min(0.3, bird.vy / 1800));
+  const cos = Math.cos(tilt), sin = Math.sin(tilt);
+  const cx = bird.x + BIRD_W / 2, cy = bird.y + BIRD_H / 2;
+  const turn = p => {
+    const x = p[0] - BIRD_W / 2, y = p[1] - BIRD_H / 2;
+    return [cx + x * cos - y * sin, cy + x * sin + y * cos];
+  };
+  const body = BIRD_SHAPE.map(turn);
+  const shape = points.map(p => [ox + p[0], oy + p[1]]);
+  if (body.concat(BIRD_INSIDE.map(turn)).some(p => inside(p[0], p[1], shape))) return true;
+  return shape.some((a, i) => {
+    const b = shape[(i + 1) % shape.length];
+    const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4) || 1;
+    for (let n = 0; n < steps; n++) {
+      if (inside(a[0] + (b[0] - a[0]) * n / steps, a[1] + (b[1] - a[1]) * n / steps, body)) return true;
+    }
+    return false;
+  });
+}
+function hitCloud(c) {
+  return touches(c.x, c.y, c.points);
+}
+
+// 새와 건물이 닿았는지: 지붕 모양을 따라 판정
+function hitBuilding(b) {
+  if (b.x > bird.x + BIRD_W + 20 || b.x + b.w < bird.x - 10) return false;
+  return b.parts.some(p => touches(b.x, H - p.h, [[p.x0, 0], [p.x1, 0], [p.x1, p.h], [p.x0, p.h]]));
+}
+
+
+// 비행기: 화면 맨 위를 지나가는 장애물 (위에서만 나는 것을 막기)
+// 산타: 눈 오는 날에 지나감. 부딪히면 게임 오버
+function updateFlyer(dt) {
+  if (flyer) {
+    flyer.x -= flyer.speed * dt;
+    if (flyer.x < -250) flyer = null;
+    return;
+  }
+  if (weather === 'clear' || weather === 'night') {
+    planeIn -= dt;
+    if (planeIn <= 0) {
+      flyer = { type: 'plane', x: W + 60, y: 34, speed: (W + 160) / 0.4 };   // 화면을 0.4초 만에 지나감
+      planeIn = planeWait();
+    }
+  } else if (weather === 'snow' || weather === 'snowNight') {
+    santaIn -= dt;
+    if (santaIn <= 0) {
+      flyer = { type: 'santa', x: W + 100, y: rand(46, 70), speed: (W + 350) / 0.45 };
+      santaIn = santaWait();
+    }
+  }
+}
+
+function update(dt) {
+  clock += dt;
+  if (toasts.length && state !== 'menu' && (toasts[0].t += dt) > TOAST_TIME) toasts.shift();
+  mix = Math.min(1, mix + dt / FADE_TIME);
+  for (const d of drops) {   // 비
+    d.x -= 260 * d.s * dt; d.y += 900 * d.s * dt;
+    if (d.y > H) { d.y = -20; d.x = rand(0, W * 1.3); }
+  }
+  for (const d of flakes) {  // 눈
+    d.x += (Math.sin(clock * 1.5 + d.s * 9) * 20 - 25) * dt; d.y += 70 * d.s * dt;
+    if (d.y > H) { d.y = -20; d.x = rand(0, W * 1.3); }
+    if (d.x < -20) d.x += W + 40;
+  }
+  if (state === 'ready') { bird.y = H / 2 - 110 + Math.sin(clock * 4) * 8; return; }
+  if (state !== 'play') return;
+
+  // 눈치채기 어렵게, 점수가 오를수록 조금씩 계속 빨라짐
+  const target = Math.min(MAX_SPEED, START_SPEED + score * SPEED_PER_POINT);
+  speed += Math.min(target - speed, 8 * dt);
+  // 좁은 휴대폰 화면은 미리 볼 수 있는 거리가 짧아서 빨라지는 폭을 조금 줄임
+  const pace = START_SPEED + (speed - START_SPEED) * Math.max(0.65, Math.min(1, W / 900));
+  bird.vy += GRAVITY * dt;
+  bird.y += bird.vy * dt;
+  if (bird.y < 0) { bird.y = 0; bird.vy = 0; }
+  if (bird.y + BIRD_H >= H) { bird.y = H - BIRD_H; end(); return; }   // 바닥
+
+  nextCloudIn -= pace * dt;
+  if (nextCloudIn <= 0) {
+    if (weather !== 'fog' && weather !== 'fogNight') addCloud();
+    nextCloudIn = Math.random() < 0.35 ? rand(220, 360) : rand(400, 1100);   // 어쩔 땐 몰리고 어쩔 땐 뜸하게
+  }
+
+  for (const b of buildings) {
+    b.x -= pace * dt;
+    if (hitBuilding(b)) { end(); return; }
+    if (!b.passed && b.x + b.w < bird.x) {
+      b.passed = true;
+      score++;
+      checkScore();
+      if (score % WEATHER_EVERY === 0) changeWeather();
+    }
+  }
+  for (const c of clouds) {
+    c.x -= pace * dt;
+    if (cloudShown() > 0.5 && hitCloud(c)) { end(); return; }
+  }
+  buildings = buildings.filter(b => b.x + b.w > -50);
+  clouds = clouds.filter(c => c.x + c.w > -50);
+  fillBuildings();
+  updateFlyer(dt);
+  updateBolt(dt);
+  updatePuffs(dt);
+  if (flyer && flyer.type === 'plane' && touches(flyer.x, flyer.y, PLANE_SHAPE)) { unlock('plane'); end(); }
+  if (flyer && flyer.type === 'santa' && SANTA_PARTS.some(p => touches(flyer.x, flyer.y, p))) { unlock('santa'); end(); }
+  if (state === 'play') watch(dt);
+}
+
+function end() {
+  if (state !== 'play') return;
+  state = 'over';
+  stopMusic();
+  overAt = performance.now();
+  showEntry();
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem('saeya-best', best); } catch (e) {}
+  }
+}
+
+function ellipse(x, y, rx, ry) {
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill();
+}
+
+// 건물과 같은 손그림 느낌: 단색 채우기 + 얇고 어두운 외곽선
+function sketch(x, y, points, color) {
+  ctx.beginPath();
+  points.forEach((p, n) => n ? ctx.lineTo(x + p[0], y + p[1]) : ctx.moveTo(x + p[0], y + p[1]));
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = '#161616';
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+}
+
+// 여러 조각을 하나로 합쳐서 바깥쪽 외곽선만 그림 (조각 사이에 선이 생기지 않음)
+function merged(x, y, parts) {
+  const trace = points => {
+    ctx.beginPath();
+    points.forEach((p, n) => n ? ctx.lineTo(x + p[0], y + p[1]) : ctx.moveTo(x + p[0], y + p[1]));
+    ctx.closePath();
+  };
+  ctx.strokeStyle = '#161616';
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  for (const [points] of parts) { trace(points); ctx.stroke(); }
+  for (const [points, fill] of parts) { trace(points); ctx.fillStyle = fill; ctx.fill(); }
+}
+
+// 안개 낀 날씨에는 구름이 사라짐
+function cloudShown() {
+  return 1 - amount('fog') - amount('fogNight');
+}
+
+function drawCloud(c) {
+  const a = cloudShown();
+  if (a <= 0) return;
+  ctx.globalAlpha = a;
+  sketch(c.x, c.y, c.points, color('cloud'));
+  ctx.globalAlpha = 1;
+}
+
+function shape(x, points) {
+  ctx.beginPath();
+  points.forEach((p, n) => n ? ctx.lineTo(x + p[0], H - p[1]) : ctx.moveTo(x + p[0], H - p[1]));
+  ctx.closePath();
+}
+
+function drawBuilding(b) {
+  shape(b.x, b.outline);
+  ctx.fillStyle = '#515151';
+  ctx.fill();
+  ctx.strokeStyle = '#161616';
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.fillStyle = color('window');
+  for (const win of b.windows) { shape(b.x, win); ctx.fill(); }
+  if (b.h > BEACON_HEIGHT) drawBeacon(b);
+}
+
+// 비행기에게 건물 위치를 알려주는 깜빡이는 빨간 불
+let beaconSprite = null;
+function beaconGlow() {
+  if (beaconSprite) return beaconSprite;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,45,45,0.85)');
+  gr.addColorStop(0.4, 'rgba(255,45,45,0.3)');
+  gr.addColorStop(1, 'rgba(255,45,45,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 64, 64);
+  return beaconSprite = c;
+}
+
+function drawBeacon(b) {
+  const a = amount('night');
+  if (a <= 0) return;
+  const top = b.parts.find(p => p.h === b.h);
+  const x = b.x + (top.x0 + top.x1) / 2, y = H - b.h;
+  const blink = Math.pow((Math.sin(clock * 4 + b.blink) + 1) / 2, 3);   // 천천히 반짝
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.fillStyle = '#161616';
+  ctx.fillRect(x - 1.5, y - 9, 3, 9);                  // 작은 기둥
+  ctx.globalAlpha = a * (0.3 + 0.7 * blink);
+  // 번지는 빛은 shadowBlur 대신 그라데이션으로 (아이패드 사파리에서 화면이 깨지는 문제 방지)
+  const r = 12 + 26 * blink, gy = y - 10.5;
+  ctx.drawImage(beaconGlow(), x - r, gy - r, r * 2, r * 2);   // 미리 그려둔 빛 그림을 크기만 바꿔서
+  ctx.fillStyle = '#ff4a42';
+  // 손으로 오린 듯 살짝 삐뚤한 모양
+  ctx.beginPath();
+  [[-4, -13.5], [-.5, -15.5], [3.8, -14], [4.6, -9.5], [1.2, -7], [-3.4, -8]]
+    .forEach((p, n) => n ? ctx.lineTo(x + p[0], y + p[1]) : ctx.moveTo(x + p[0], y + p[1]));
+  ctx.closePath();
+  ctx.fill();
+  ctx.fill();
+  ctx.restore();
+}
+
+const PLANE_SHAPE = [[1, 2], [6, -6], [18, -11], [42, -10], [71, -9], [87, -27], [97, -26], [94, -12],
+                [96, -3], [87.6, 1.2], [101, 6], [100, 10], [92, 9], [80.8, 4.3], [62.5, 8],
+                [75, 24], [72, 28], [63, 27], [45, 9.7], [32, 11], [10, 9]];
+
+// 비행기: 바깥 외곽선만 있는 각진 손그림 (창문은 선 있음)
+function drawPlane(x, y) {
+  sketch(x, y, PLANE_SHAPE, '#eae5e2');
+  const glass = amount('night') > 0.5 ? '#fef27f' : '#515151';
+  for (const [wx, dy] of [[23, 0], [32, .5], [41, -.3], [50, .4], [59, -.2]]) {
+    sketch(x, y, [[wx, -6 + dy], [wx + 5, -5.6 + dy], [wx + 4.6, 0 + dy], [wx - .4, -.6 + dy]], glass);
+  }
+  sketch(x, y, [[7, -4], [12, -8], [18, -8.5], [16, -3]], '#515151');   // 조종석
+}
+
+// 산타 충돌 판정: 루돌프 두 마리와 썰매
+const DEER = [[-2, -10], [3, -16], [11, -18], [19, -5], [42, -9], [41, 6], [13, 7], [9, -5]];
+const SANTA_PARTS = [
+  DEER.map(p => [p[0], p[1] - 3]),
+  DEER.map(p => [p[0] + 48, p[1] + 2]),
+  [[108, -10], [126, -17], [125, -29], [141, -40], [147, -30], [162, -36], [172, -20], [174, -12], [170, 10], [160, 22], [108, 22]]
+];
+
+// 산타 썰매: 건물과 같은 각진 손그림
+function drawSanta(x, y) {
+  const brown = '#8a6247', dark = '#515151', red = '#c8463f', white = '#eae5e2';
+  // 썰매를 끄는 줄
+  ctx.strokeStyle = '#161616';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x + 30, y - 1); ctx.lineTo(x + 78, y + 3); ctx.lineTo(x + 122, y + 4);
+  ctx.stroke();
+
+  // 루돌프 두 마리
+  for (const [dx, up] of [[0, -3], [48, 2]]) {
+    const ox = x + dx, oy = y + up;
+    // 뿔: 머리 뒤에서 자라나게 먼저 그림. 끝까지 같은 두께의 외곽선
+    const horn = [[[9, -12], [9, -17], [11, -26], [8, -33]], [[11, -26], [18, -31]], [[10, -21], [4, -25]]];
+    ctx.lineCap = 'square';
+    ctx.lineJoin = 'miter';
+    for (const [w, c] of [[5.0, '#161616'], [2.2, brown]]) {
+      ctx.strokeStyle = c;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      for (const h of horn) {
+        ctx.moveTo(ox + h[0][0], oy + h[0][1]);
+        for (let q = 1; q < h.length; q++) ctx.lineTo(ox + h[q][0], oy + h[q][1]);
+      }
+      ctx.stroke();
+    }
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'butt';
+    merged(ox, oy, [
+      [[[14, 4], [19, 5], [8, 19], [4, 18]], brown], [[[21, 6], [25, 5], [21, 20], [17, 20]], brown],
+      [[[34, 5], [38, 4], [43, 19], [39, 20]], brown], [[[38, 2], [42, 1], [53, 15], [50, 17]], brown],
+      // 몸, 목, 머리를 한 덩어리로
+      [[[0, -10], [3, -16], [11, -18], [14, -13], [19, -5], [34, -6], [42, -9],
+        [44, -4], [41, 6], [27, 9], [13, 7], [9, -5], [2, -5]], brown]
+    ]);
+    ctx.fillStyle = '#161616';
+    ctx.fillRect(ox + 6, oy - 14, 2, 3);              // 눈
+    sketch(ox, oy, [[-3, -11], [2, -12], [3, -7], [-2, -6]], red);   // 빨간 코 (두 마리 모두)
+  }
+
+  // 선물 보따리: 둥글게 불룩한 자루, 윗자락은 주름지게 모아 끈으로 묶음
+  const sack = '#b9956a';
+  sketch(x, y, [[147, -1], [141, -8], [139, -17], [143, -25], [150, -30], [153, -33], [161, -33], [164, -30], [171, -25], [175, -17], [173, -8], [168, -1]], sack);
+  sketch(x, y, [[152, -33], [149, -42], [155, -38], [158, -45], [161, -38], [167, -42], [163, -33]], sack);   // 주름진 윗자락
+  // 리본으로 묶음: 띠 + 나비 매듭
+  sketch(x, y, [[151, -35], [164, -35], [165, -31], [150, -31]], red);
+  sketch(x, y, [[157, -33], [147, -40], [146, -31]], red);                  // 왼쪽 날개
+  sketch(x, y, [[157, -33], [167, -40], [168, -31]], red);                  // 오른쪽 날개
+  sketch(x, y, [[155, -36], [159, -36], [159, -31], [155, -31]], '#9b2f2b');   // 매듭
+  // 산타: 몸, 얼굴, 수염, 모자
+  sketch(x, y, [[124, 0], [126, -17], [134, -21], [144, -17], [146, 0]], red);
+  sketch(x, y, [[127, -29], [137, -30], [138, -21], [128, -20]], '#f1d3bd');
+  sketch(x, y, [[126, -24], [132, -22], [139, -24], [137, -14], [132, -10], [127, -16]], white);
+  sketch(x, y, [[125, -29], [131, -38], [141, -40], [147, -30], [139, -29]], red);
+  sketch(x, y, [[145, -32], [150, -32], [150, -27], [145, -27]], white);
+  ctx.fillStyle = '#161616';
+  ctx.fillRect(x + 129, y - 27, 2, 3);
+  sketch(x, y, [[128, -10], [118, -3], [121, 1], [134, -6]], red);             // 팔
+  // 썰매: 몸체, 다리, 날을 한 덩어리로 (사이에 선 없이 바깥 외곽선만)
+  merged(x, y, [
+    [[[121, 15], [126, 15], [124, 22], [120, 22]], dark], [[[155, 15], [160, 15], [161, 22], [157, 22]], dark],
+    [[[101, 14], [106, 13], [111, 21], [171, 21], [171, 25], [108, 25]], dark],
+    [[[108, -10], [116, -12], [122, -1], [152, -2], [167, -13], [174, -12], [170, 10], [160, 15], [120, 15], [112, 8]], red]
+  ]);
+}
+
+function drawWeather() {
+  const rain = amount('rain') + amount('rainNight') + amount('thunder'), snow = amount('snow') + amount('snowNight');
+  if (rain > 0) {
+    ctx.globalAlpha = rain;
+    ctx.strokeStyle = 'rgba(215,230,248,0.6)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const d of drops) { ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 6 * d.s, d.y + 20 * d.s); }
+    ctx.stroke();
+  }
+  if (snow > 0) {
+    ctx.globalAlpha = snow;
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = 'rgba(22,22,22,0.55)';
+    ctx.lineWidth = 0.9;
+    ctx.lineJoin = 'round';
+    for (const d of flakes) {
+      // 조각마다 한 번만 삐뚤한 모양을 만들어 둠
+      if (!d.points) {
+        d.points = [0, 1, 2, 3, 4, 5].map(n => {
+          const r = rand(2.8, 4.6) * d.s, t = n * Math.PI / 3;
+          return [Math.cos(t) * r, Math.sin(t) * r];
+        });
+      }
+      ctx.beginPath();
+      d.points.forEach((p, n) => n ? ctx.lineTo(d.x + p[0], d.y + p[1]) : ctx.moveTo(d.x + p[0], d.y + p[1]));
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// 안개: 하늘과 똑같은 색으로 덮어서 경계 없이, 먼 건물만 서서히 사라짐
+function drawFog() {
+  fogLayer(amount('fog'), WEATHERS.fog.sky);
+  fogLayer(amount('fogNight'), WEATHERS.fogNight.sky);
+}
+
+const fogCache = {};
+function fogLayer(a, hex) {
+  if (a <= 0) return;
+  // 안개가 건물을 가리는 거리: 평소엔 짧게, 손전등 꾸미기를 쓰면 앞이 멀리 보임
+  const sight = save.skin === 'fog' || save.skin === 'song' ? 640 : 150, x0 = bird.x + 30;
+  const key = hex + sight + '@' + x0;
+  let c = fogCache[hex];
+  if (!c || c.key !== key) {   // 그라데이션은 한 번만 만들어 두고 계속 써요
+    const rgb = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16)).join(',');
+    const g = ctx.createLinearGradient(x0, 0, x0 + sight, 0);
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16;
+      g.addColorStop(t, 'rgba(' + rgb + ',' + (0.98 * t * t * (3 - 2 * t)).toFixed(3) + ')');
+    }
+    c = fogCache[hex] = { key: key, g: g, solid: 'rgba(' + rgb + ',0.98)' };
+  }
+  ctx.globalAlpha = a;
+  ctx.fillStyle = c.g;
+  ctx.fillRect(x0, 0, sight, H);          // 옅어지는 구간만
+  ctx.fillStyle = c.solid;
+  ctx.fillRect(x0 + sight, 0, W - x0 - sight, H);   // 그 뒤는 같은 색
+  ctx.globalAlpha = 1;
+}
+
+function drawBolt() {
+  if (!bolt) return;
+  if (bolt.age < 0) {   // 번개 전에 하늘 위쪽이 반짝
+    const glow = Math.sin((bolt.age + FLASH_TIME) / FLASH_TIME * Math.PI);
+    const g = ctx.createLinearGradient(0, 0, 0, H * FLASH_REACH);
+    for (let i = 0; i <= 16; i++) {   // 끝이 티 나지 않게 천천히 옅어짐
+      const t = i / 16, fade = 1 - t * t * (3 - 2 * t);
+      g.addColorStop(t, 'rgba(255,248,200,' + (0.55 * glow * fade).toFixed(3) + ')');
+    }
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H * FLASH_REACH);
+    return;
+  }
+  // 건물, 구름과 같은 단색 + 얇은 외곽선
+  sketch(bolt.x, bolt.y, bolt.shape, '#f3e58c');
+}
+
+function drawBird() {
+  const img = state === 'over' || performance.now() < flapUntil ? birdFlap : birdIdle;   // 게임 오버면 깜짝 놀란 모습
+  if (!img.complete || !img.width) return;
+  const w = 100, h = w * img.height / img.width;
+  const tilt = state === 'ready' ? 0 : Math.max(-0.2, Math.min(0.3, bird.vy / 1800));
+  ctx.save();
+  ctx.translate(bird.x + BIRD_W / 2, bird.y + BIRD_H / 2);
+  ctx.rotate(tilt);
+  ctx.drawImage(img, -w * 0.6, -h * 0.52, w, h);
+  if (SKINS[save.skin] && !(save.skin === 'bolt1' && !umbrella)) {
+    ctx.translate(-w * 0.6, -h * 0.52);
+    ctx.scale(w / 156, h / 94);
+    SKINS[save.skin]();
+  }
+  ctx.restore();
+}
+
+function text(str, y, size, weight, color, font) {
+  ctx.font = weight + ' ' + size + 'px ' + (font || FONT);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = color;
+  ctx.fillText(str, W / 2, y);
+}
+
+function draw() {
+  if (state === 'menu') { drawMenu(); return; }
+  if (state === 'rank') { drawRank(); return; }
+  const look = { sky: color('sky'), text: color('text') };
+  ctx.fillStyle = look.sky;
+  ctx.fillRect(0, 0, W, H);
+  if (flyer) (flyer.type === 'plane' ? drawPlane : drawSanta)(flyer.x, flyer.y);
+  clouds.forEach(drawCloud);
+  buildings.forEach(drawBuilding);
+  drawFog();
+  drawBolt();
+  if (state !== 'ready') drawBird();
+  drawPuffs();   // 시작 화면에는 새 없이, 시작하면 나타남
+  drawWeather();
+
+  ctx.font = '400 32px ' + STONE;
+  ctx.textAlign = 'right';
+  ctx.fillStyle = look.text;
+  ctx.fillText(score, W - 24, 44);
+  ctx.font = '500 11px ' + FONT;
+  ctx.globalAlpha = 0.65;
+  ctx.fillText('high score ' + best, W - 24, 70);
+  ctx.globalAlpha = 1;
+
+  if (state === 'ready') {
+    ctx.textBaseline = 'middle';          // 제목을 화면 정가운데에
+    text('날아라 새야', H / 2, 52, '400', look.text, STONE);
+    ctx.globalAlpha = 0.6;
+    text('press to start!', H / 2 + 62, 18, '400', look.text, STONE);
+    ctx.globalAlpha = 1;
+    scribble(W / 2 - 100, H / 2 + 101, 88, 34, 8, 4, look.text);
+    scribble(W / 2 + 12, H / 2 + 101, 88, 34, 8, 5, look.text);
+    ctx.fillStyle = look.text;
+    ctx.font = '400 17px ' + STONE;
+    ctx.fillText('업적', W / 2 - 56, H / 2 + 119);
+    ctx.fillText('랭킹', W / 2 + 56, H / 2 + 119);
+    ctx.textBaseline = 'alphabetic';
+  } else if (state === 'over') {
+    ctx.fillStyle = 'rgba(20,30,55,0.55)';
+    ctx.fillRect(0, 0, W, H);
+    const L = overLayout(), B = L.base;
+    text('GAME OVER', B, 52, '400', '#fff', STONE);
+    ctx.globalAlpha = 0.75;
+    text('score ' + score, B + 46, 22, '400', '#fff', STONE);
+    if (entryOn && !entrySent) {   // 이름 칸과 입력 버튼: 선만
+      scribble(W / 2 - 135, B + 72, 190, 36, 8, 1, performance.now() < badUntil ? '#ff9a9a' : '#fff');   // 규칙에 안 맞으면 빨갛게
+      scribble(W / 2 + 63, B + 72, 72, 36, 8, 2);
+    }
+    rankBox(W / 2 - 135, B + L.top, 270, L.rows, 24);
+    ctx.globalAlpha = replayHover || replayHeld ? 1 : 0.5;
+    text('replay!', B + L.replay, 18, '400', '#fff', STONE);
+    ctx.globalAlpha = 1;
+  }
+  drawToast();
+}
+
+let prev = performance.now();
+function loop(now) {
+  const dt = Math.max(0, Math.min(0.033, (now - prev) / 1000));
+  prev = now;
+  if (currentSize() !== sizeKey) resize();
+  // 사파리가 메모리를 정리하면서 캔버스 설정이 초기화되는 경우가 있어서 매 프레임 다시 맞춰요
+  ctx.setTransform(tf, 0, 0, tf, 0, 0);
+  ctx.globalAlpha = 1;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// 마우스나 손가락이 replay! 위에 있는지
+function onReplay(e) {
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
+  return Math.abs(x - W / 2) < 70 && Math.abs(y - (overLayout().base + replayY() - 6)) < 20;
+}
+
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (state === 'over') { replayHeld = onReplay(e); return; }
+  pick = spot(e);
+  if (state === 'rank') rankDrag = e.clientY;
+  if (!pick && state !== 'menu' && state !== 'rank') press();
+});
+canvas.addEventListener('pointermove', e => {
+  if (state === 'rank' && rankDrag !== null) { rankScroll += (rankDrag - e.clientY) / k; rankDrag = e.clientY; }
+  replayHover = state === 'over' && e.pointerType === 'mouse' && onReplay(e);
+  canvas.style.cursor = replayHover || spot(e) ? 'pointer' : '';
+});
+canvas.addEventListener('pointerup', e => {
+  rankDrag = null;
+  if (state === 'over' && replayHeld && onReplay(e)) press();
+  replayHeld = false;
+  if (pick && spot(e) === pick) choose(pick);
+  pick = null;
+});
+canvas.addEventListener('pointercancel', () => { replayHeld = false; pick = null; rankDrag = null; });
+canvas.addEventListener('wheel', e => { if (state === 'rank') { e.preventDefault(); rankScroll += e.deltaY / k; } }, { passive: false });
+canvas.addEventListener('pointerleave', () => { replayHover = replayHeld = false; });
+window.addEventListener('keydown', e => {
+  if (e.code === 'Escape' && (state === 'menu' || state === 'rank')) reset();
+  if (e.target === entryName) return;
+  if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat) press(); }
+});
+// 휴대폰은 손가락을 뗄 때 소리 재생이 허용되는 경우가 있어서 한 번 더 시도
+window.addEventListener('pointerup', () => { if (state === 'play') startMusic(); });
+for (const type of ['contextmenu', 'selectstart', 'dblclick']) {
+  document.addEventListener(type, e => e.preventDefault());
+}
+// 아이폰의 복사 말풍선, 돋보기 막기
+canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+window.addEventListener('touchend', () => { if (state === 'play') startMusic(); });
+window.addEventListener('resize', resize);
+resize();
+loadRanks();   // 미리 받아두면 랭킹 버튼을 눌렀을 때 바로 보여요
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
