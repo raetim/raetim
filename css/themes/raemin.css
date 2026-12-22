@@ -58,6 +58,14 @@ body{
 
 /* 사이드바: 패널 배경은 유지하고, 지금 있는 곳만 진하게 (raetim 과 같은 방식) */
 @media (min-width:900px){
+    /* 푸터 그라데이션이 사이드바 자리까지 화면 전체 폭으로 깔리게 (raetim 과 같은 방식) */
+    .scroll-wrap{ margin-left:0; padding-left:var(--side-w); box-sizing:border-box; }
+    footer{ margin-left:calc(-1 * var(--side-w)); padding-left:calc(6vw + var(--side-w)); }
+
+    /* 사이드바 배경은 맨 뒤 판으로 깔고, 사이드바 자체는 투명하게 해서 푸터가 그 위에 덮이게 */
+    body::before{ content:''; position:fixed; top:0; left:0; bottom:0; width:var(--side-w); background:var(--side-bg); z-index:0; }
+    .site-sidebar{ background:transparent; }
+
     body[data-site="raemin"] .side-link:not(.menu-raetim){ opacity:0.5; }
     body[data-site="raemin"] .side-link:not(.menu-raetim):hover{ opacity:0.85; }
     body[data-site="raemin"] .side-none .side-link,
