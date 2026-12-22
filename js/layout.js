@@ -27,6 +27,7 @@
       ['main', 'raemin2scence.html', '', 'panel'],
       ['mv', 'works.html?type=mv&v=20261123l', '', 'top'],
       ['illust', 'works.html?type=illust&v=20261123l', '', 'top'],
+      ['about', 'about.html', '', 'top'],
       ['@raetim', 'index.html', 'menu-raetim', 'top']
     ]
   };

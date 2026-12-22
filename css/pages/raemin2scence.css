@@ -19,30 +19,6 @@
     margin:0 auto;
   }
 
-.rs-social{
-    display:flex;
-    justify-content:flex-end;
-    gap:0.8rem;
-  }
-
-@media (min-width:621px){
-    .rs-hero{ position:relative; }
-    .rs-social{
-        position:absolute;
-        left:calc(50% + min(460px, min(560px, 100vw) - 12vw) / 2 + 14px);
-        bottom:calc(2rem + 6px);
-      }
-  }
-
-.rs-social a{
-    width:32px; height:32px;
-    display:flex; align-items:center; justify-content:center;
-    border:1px solid rgba(43,53,80,0.35);
-    border-radius:50%;
-  }
-
-.rs-social svg{ width:14px; height:14px; fill:var(--ink); }
-
 main{
     max-width:900px;
     margin:0 auto;
