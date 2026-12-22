@@ -1,0 +1,59 @@
+/* contact.html : 래미니센스 문의 */
+
+.scroll-wrap{ display:flex; flex-direction:column; }
+
+main{
+    max-width:900px;
+    margin:0 auto;
+    box-sizing:border-box;
+    width:100%;
+    flex:1 0 auto;
+    padding:5rem 6vw 2rem;
+    text-align:center;
+  }
+
+.section-title{
+    font-family:'JejuStoneWall', serif;
+    font-size:1.3rem;
+    font-weight:400;
+    letter-spacing:0.03em;
+    margin:0 0 2rem;
+    text-transform:uppercase;
+  }
+
+.contact-mail{
+    display:inline-block;
+    font-size:0.95rem;
+    letter-spacing:0.02em;
+    border-bottom:1px solid rgba(59,100,121,0.45);
+    padding-bottom:2px;
+    transition:opacity .2s ease;
+  }
+
+.contact-mail:hover{ opacity:0.6; }
+
+.contact-sns{
+    display:flex;
+    justify-content:center;
+    gap:0.4rem;
+    margin-top:1.6rem;
+  }
+
+.contact-sns a{
+    width:40px; height:40px;
+    display:flex; align-items:center; justify-content:center;
+    transition:opacity .2s ease;
+  }
+
+.contact-sns a:hover{ opacity:0.6; }
+
+.contact-sns svg{
+    width:26px; height:26px;
+    fill:none;
+    stroke:var(--ink);
+    stroke-width:1.4;
+    stroke-linecap:round;
+    stroke-linejoin:round;
+  }
+
+footer{ padding-top:3rem; }

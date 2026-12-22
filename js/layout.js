@@ -28,6 +28,7 @@
       ['about', 'about.html', '', 'top'],
       ['mv', 'works.html?type=mv&v=20261123l', '', 'top'],
       ['illust', 'works.html?type=illust&v=20261123l', '', 'top'],
+      ['contact', 'contact.html', '', 'top'],
       ['@raetim', 'index.html', 'menu-raetim', 'top']
     ]
   };
