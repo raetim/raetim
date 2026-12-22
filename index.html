@@ -27,13 +27,17 @@
 <link rel="stylesheet" as="style" crossorigin
   href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
 
-<link rel="stylesheet" href="css/common.css?v=20261222q">
-<link rel="stylesheet" href="css/themes/raetim.css?v=20261222q">
-<link rel="stylesheet" href="css/components/carousel.css?v=20261222q">
-<link rel="stylesheet" href="css/pages/index.css?v=20261222q">
+<link rel="stylesheet" href="css/common.css?v=20261222r">
+<link rel="stylesheet" href="css/themes/raetim.css?v=20261222r">
+<link rel="stylesheet" href="css/components/carousel.css?v=20261222r">
+<link rel="stylesheet" href="css/pages/index.css?v=20261222r">
 </head>
 <body data-site="raetim" data-home data-intro>
 <div id="pageLoader" aria-hidden="true"><img src="images/logo-raetim.png" alt=""></div>
+<script>
+/* 다른 사이트에서 넘어왔으면 로딩 화면이 이전 사이트 배경색에서 시작해서 새 배경색으로 부드럽게 바뀜 */
+(function(){try{var s=document.body.dataset.site,p=sessionStorage.getItem('siteLast');sessionStorage.setItem('siteLast',s);if(p&&p!==s){var l=document.getElementById('pageLoader');if(!l)return;l.style.background=p==='raemin'?'#EAE5E2':'#5c93d8';requestAnimationFrame(function(){requestAnimationFrame(function(){l.style.transition='opacity .7s ease, background-color .7s ease';l.style.background='';});});}}catch(e){}})();
+</script>
 
 <!-- ============ INTRO : 첫 장면 (큰 이미지) ============ -->
 <section class="intro" id="intro" aria-label="intro">
@@ -107,12 +111,12 @@
   </div>
 </div>
 
-<script src="js/layout.js?v=20261222q"></script>
-<script src="js/carousel.js?v=20261222q"></script>
-<script src="js/data/albums-data.js?v=20261222q"></script>
-<script src="js/data/news-data.js?v=20261222q"></script>
-<script src="js/data/videos-data.js?v=20261222q"></script>
-<script src="js/pages/index.js?v=20261222q"></script>
+<script src="js/layout.js?v=20261222r"></script>
+<script src="js/carousel.js?v=20261222r"></script>
+<script src="js/data/albums-data.js?v=20261222r"></script>
+<script src="js/data/news-data.js?v=20261222r"></script>
+<script src="js/data/videos-data.js?v=20261222r"></script>
+<script src="js/pages/index.js?v=20261222r"></script>
 
 <!-- 게임 배너: 오른쪽 아래 고정 -->
 <a class="game-banner" href="flybirds/" target="_blank" rel="noopener" aria-label="날아라, 새야! 게임 하러 가기">
