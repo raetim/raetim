@@ -26,6 +26,8 @@ main{
     text-align:center;
   }
 
+.br-m{ display:none; }
+
 .about-intro small{ font-size:inherit; opacity:0.75; }
 
 .about-projects{
@@ -61,9 +63,9 @@ main{
     flex:none;
   }
 
-.about-project[open] summary{ background:var(--ink); color:#fff; }
+.about-project[open]:not(.closing) summary{ background:var(--ink); color:#fff; }
 
-.about-project[open] summary::before{ transform:rotate(-135deg) translate(-2px,-1px); }
+.about-project[open]:not(.closing) summary::before{ transform:rotate(-135deg) translate(-2px,-1px); }
 
 .about-members{
     display:flex;
@@ -119,7 +121,16 @@ main{
   }
 
 @media (max-width:620px){
+    .br-m{ display:inline; }
     .about-logo{ width:78%; }
     .about-hero{ padding-top:max(4rem, calc(max(19vh, 130px) - 36px - (100vw - 12vw) * 0.78 * 0.1845)); }
     .about-projects{ grid-template-columns:1fr; }
+  }
+
+/* X 는 아이콘 대신 글자로 */
+.about-sns a.sns-text{
+    font-size:1.05rem;
+    font-weight:500;
+    color:var(--ink);
+    letter-spacing:0;
   }
