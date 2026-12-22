@@ -5,7 +5,7 @@
 // type: "mv" 또는 "illust"
 window.WORKS = [
   {
-    type: "mv",
+    type: "illust",
     title: "남겨진 질문 (Unanswered)",
     date: "2026.10.08",
     link: "https://www.youtube.com/watch?v=85y_rj9x7-s",
