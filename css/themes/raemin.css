@@ -74,3 +74,7 @@ body{
 
 /* 래미니센스 푸터: 그라데이션 없이, 검정 로고 */
 footer{ background:none; }
+
+/* 로딩 화면: 베이지 배경에 래미니센스 로고 */
+#pageLoader{ background:#EAE5E2; }
+#pageLoader img{ width:min(300px, 66vw); }
