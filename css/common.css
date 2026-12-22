@@ -213,13 +213,18 @@ footer{
     align-items:center;
     justify-content:center;
     background:#5c93d8;
-    opacity:1;
-    transition:opacity .7s ease;
-    animation:loaderFailsafe .01s 15s forwards;   /* 자바스크립트가 실패해도 15초 뒤에는 사라짐 */
+    opacity:0;
+    visibility:hidden;
+    pointer-events:none;
+    transition:opacity .6s ease, visibility 0s .6s;
   }
 
 #pageLoader img{ width:min(240px, 56vw); height:auto; display:block; }
 
-#pageLoader.hide{ opacity:0; pointer-events:none; }
-
-@keyframes loaderFailsafe{ to{ opacity:0; visibility:hidden; pointer-events:none; } }
+/* 불러오는 데 시간이 걸릴 때만 .show 가 붙어서 나타남 */
+#pageLoader.show{
+    opacity:1;
+    visibility:visible;
+    pointer-events:auto;
+    transition:opacity .25s ease;
+  }

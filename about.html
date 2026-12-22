@@ -26,15 +26,15 @@
 <link rel="stylesheet" as="style" crossorigin
   href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
 
-<link rel="stylesheet" href="css/common.css?v=20261222s">
-<link rel="stylesheet" href="css/themes/raemin.css?v=20261222s">
-<link rel="stylesheet" href="css/pages/about.css?v=20261222s">
+<link rel="stylesheet" href="css/common.css?v=20261222t">
+<link rel="stylesheet" href="css/themes/raemin.css?v=20261222t">
+<link rel="stylesheet" href="css/pages/about.css?v=20261222t">
 </head>
 <body data-site="raemin">
 <div id="pageLoader" aria-hidden="true"><img src="images/logo-raemin2sence.png" alt=""></div>
 <script>
-/* 다른 사이트에서 넘어왔으면 로딩 화면이 이전 사이트 배경색에서 시작해서 새 배경색으로 부드럽게 바뀜 */
-(function(){try{var s=document.body.dataset.site,p=sessionStorage.getItem('siteLast');sessionStorage.setItem('siteLast',s);if(p&&p!==s){var l=document.getElementById('pageLoader');if(!l)return;window.__loaderMin=1600;l.style.background=p==='raemin'?'#EAE5E2':'#5c93d8';requestAnimationFrame(function(){requestAnimationFrame(function(){l.style.transition='opacity .7s ease, background-color 1.1s ease';l.style.background='';});});}}catch(e){}})();
+/* 다른 사이트에서 넘어왔으면 로딩 화면 배경색을 이전 사이트 색에서 시작시킴 */
+(function(){try{var s=document.body.dataset.site,p=sessionStorage.getItem('siteLast');sessionStorage.setItem('siteLast',s);if(p&&p!==s)window.__loaderFrom=p==='raemin'?'#EAE5E2':'#5c93d8';}catch(e){}})();
 </script>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="snsRough" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.07" numOctaves="2" seed="2" result="warp"/><feDisplacementMap in="SourceGraphic" in2="warp" scale="1.6" xChannelSelector="R" yChannelSelector="G"/></filter></defs></svg>
@@ -81,8 +81,8 @@
 </main>
 </div>
 
-<script src="js/layout.js?v=20261222s"></script>
-<script src="js/pages/about.js?v=20261222s"></script>
+<script src="js/layout.js?v=20261222t"></script>
+<script src="js/pages/about.js?v=20261222t"></script>
 
 </body>
 </html>

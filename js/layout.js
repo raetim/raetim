@@ -98,16 +98,37 @@
   wrap.insertAdjacentHTML('beforeend',
     '<footer><img class="footer-logo" src="images/' + (site === 'raemin' ? 'footer-logo-dark.png' : 'footer-logo.png') + '" alt="raetim"></footer>');
 
-  /* 로딩 화면: 모든 리소스가 불러와지면 서서히 사라짐 (최소 0.9초 유지) */
+  /* 로딩 화면: 불러오는 데 시간이 걸릴 때(0.4초 넘게)만 나타나고, 다 불러오면 서서히 사라짐 */
   var loader = document.getElementById('pageLoader');
   if (loader) {
-    var hidden = false;
+    var hidden = false, shown = false, shownAt = 0;
+    var SHOW_AFTER = 400;
+    var showTimer = setTimeout(function () {
+      if (hidden) return;
+      shown = true; shownAt = Date.now();
+      var from = window.__loaderFrom;   /* 다른 사이트에서 왔으면 이전 사이트 배경색에서 시작해서 부드럽게 바뀜 */
+      if (from) {
+        loader.style.background = from;
+        loader.classList.add('show');
+        requestAnimationFrame(function () { requestAnimationFrame(function () {
+          loader.style.transition = 'opacity .25s ease, background-color 1.1s ease';
+          loader.style.background = '';
+        }); });
+      } else {
+        loader.classList.add('show');
+      }
+    }, Math.max(0, SHOW_AFTER - (window.performance ? performance.now() : 0)));
+    var removeLoader = function () { if (loader.parentNode) loader.parentNode.removeChild(loader); };
     var doHide = function () {
       if (hidden) return; hidden = true;
-      var wait = Math.max(0, (window.__loaderMin || 900) - (window.performance ? performance.now() : 0));
+      clearTimeout(showTimer);
+      if (!shown) { removeLoader(); return; }   /* 금방 불러왔으면 로딩 화면은 아예 보이지 않음 */
+      var minShow = window.__loaderFrom ? 1400 : 700;   /* 한 번 나타나면 깜빡이지 않게 잠깐은 유지 */
+      var wait = Math.max(0, minShow - (Date.now() - shownAt));
       setTimeout(function () {
-        loader.classList.add('hide');
-        setTimeout(function () { if (loader.parentNode) loader.parentNode.removeChild(loader); }, 800);
+        loader.style.transition = '';
+        loader.classList.remove('show');
+        setTimeout(removeLoader, 800);
       }, wait);
     };
     /* 글꼴과 페이지 안의 모든 이미지(자바스크립트로 나중에 붙는 것 포함)가 준비될 때까지 기다림 */
