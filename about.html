@@ -3,6 +3,21 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+/* 최신 버전 확인: 옛 화면이 저장돼 있으면 자동으로 새 화면으로 바꿔줍니다 (version.json 과 비교) */
+(function(){try{
+  if(location.protocol==='file:')return;
+  var u=new URL(location.href),r=u.searchParams.get('_r');
+  fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(x){return x.json();}).then(function(d){
+    var l=document.querySelector('link[href*="common.css"]'),m=l&&l.getAttribute('href').match(/[?&]v=(\w+)/);
+    if(!m||!d||!d.v)return;
+    var cur=m[1];
+    if(d.v===cur){ if(r){u.searchParams.delete('_r');history.replaceState(null,'',u.pathname+u.search+u.hash);} return; }
+    if(r===d.v)return;
+    u.searchParams.set('_r',d.v);location.replace(u.toString());
+  }).catch(function(){});
+}catch(e){}})();
+</script>
 <title>about | raemin2scence</title>
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
 <link rel="icon" type="image/x-icon" href="images/favicon.ico">
@@ -11,9 +26,9 @@
 <link rel="stylesheet" as="style" crossorigin
   href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
 
-<link rel="stylesheet" href="css/common.css?v=20261222n">
-<link rel="stylesheet" href="css/themes/raemin.css?v=20261222n">
-<link rel="stylesheet" href="css/pages/about.css?v=20261222n">
+<link rel="stylesheet" href="css/common.css?v=20261222p">
+<link rel="stylesheet" href="css/themes/raemin.css?v=20261222p">
+<link rel="stylesheet" href="css/pages/about.css?v=20261222p">
 </head>
 <body data-site="raemin">
 
@@ -61,8 +76,8 @@
 </main>
 </div>
 
-<script src="js/layout.js?v=20261222n"></script>
-<script src="js/pages/about.js?v=20261222n"></script>
+<script src="js/layout.js?v=20261222p"></script>
+<script src="js/pages/about.js?v=20261222p"></script>
 
 </body>
 </html>
