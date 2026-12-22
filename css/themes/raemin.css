@@ -71,3 +71,6 @@ body{
     body[data-site="raemin"] .side-none .side-link,
     body[data-site="raemin"] .side-link.is-current:not(.menu-raetim){ opacity:1; text-decoration:none; }
   }
+
+/* 래미니센스 푸터: 그라데이션 없이, 검정 로고 */
+footer{ background:none; }

@@ -94,7 +94,7 @@
   /* 푸터: 스크롤 영역 맨 아래 */
   var wrap = document.querySelector('.scroll-wrap') || body;
   wrap.insertAdjacentHTML('beforeend',
-    '<footer><img class="footer-logo" src="images/footer-logo.png" alt="raetim"></footer>');
+    '<footer><img class="footer-logo" src="images/' + (site === 'raemin' ? 'footer-logo-dark.png' : 'footer-logo.png') + '" alt="raetim"></footer>');
 
   /* 로딩 화면: 모든 리소스가 불러와지면 서서히 사라짐 (최소 0.9초 유지) */
   var loader = document.getElementById('pageLoader');
