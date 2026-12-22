@@ -1,12 +1,15 @@
 /* about.html : 래미니센스 소개 (프로젝트별 접는 글 + 참여자 목록) */
 
+/* 내용이 짧아도 화면이 더 길어지지 않고, 푸터는 화면 맨 아래에 */
+.scroll-wrap{ display:flex; flex-direction:column; }
+
 main{
     max-width:900px;
     margin:0 auto;
-    min-height:100vh;
-    min-height:100dvh;
     box-sizing:border-box;
-    padding:0 6vw 5rem;
+    width:100%;
+    flex:1 0 auto;
+    padding:0 6vw 2rem;
     position:relative;
   }
 
@@ -134,3 +137,5 @@ main{
     color:var(--ink);
     letter-spacing:0;
   }
+
+footer{ padding-top:3rem; }
