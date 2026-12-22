@@ -205,7 +205,7 @@ function addCloud() {
   for (const b of buildings) {
     if (b.x < x + w + 160 && b.x + b.w > x - 160) roof = Math.min(roof, H - b.h);
   }
-  const lowest = Math.min(H / 28, roof - 150 - h);
+  const lowest = Math.min(H * 0.4, roof - 150 - h);   // 구름이 하늘 위쪽 40% 안에서 높이가 제각각 나오게
   if (lowest < 8) return;   // 틈이 없으면 구름을 만들지 않음
   // 여러 모양 중 하나를 골라 좌우를 뒤집거나 점을 흔들기
   const shape = CLOUD_SHAPES[Math.floor(rand(0, CLOUD_SHAPES.length))];
