@@ -130,12 +130,4 @@ main{
     .about-projects{ grid-template-columns:1fr; }
   }
 
-/* X 는 아이콘 대신 글자로 */
-.about-sns a.sns-text{
-    font-size:1.05rem;
-    font-weight:500;
-    color:var(--ink);
-    letter-spacing:0;
-  }
-
 footer{ padding-top:3rem; }
