@@ -104,7 +104,7 @@
     var hidden = false;
     var doHide = function () {
       if (hidden) return; hidden = true;
-      var wait = Math.max(0, 900 - (window.performance ? performance.now() : 0));
+      var wait = Math.max(0, (window.__loaderMin || 900) - (window.performance ? performance.now() : 0));
       setTimeout(function () {
         loader.classList.add('hide');
         setTimeout(function () { if (loader.parentNode) loader.parentNode.removeChild(loader); }, 800);
